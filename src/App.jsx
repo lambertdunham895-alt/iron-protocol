@@ -1,3 +1,5 @@
+import {Strip,Profile,Insignia} from './Profile';
+import {progression,completed} from './progression';
 import {DishGuide,EditRoutine,EditHabits,Timer,SetLog,MealPlan,Budget} from './Controls';
 import {defaults,adjusted,display,fits,listAt} from './plans';
 import {dateKey as getDateKey, weekOf, streakStats, key, previous, readRecords, blank, validate} from './records';
@@ -352,7 +354,7 @@ const IconTile = ({ name, color = "rgba(255,255,255,0.7)", bg = "rgba(255,255,25
 
 // ─── TAB: HOME ──────────────────────────────────────────────────────────────
 
-function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS}) {
+function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS,p}) {
   const now=getCurrentMinutes();
   const quote=QUOTES[Math.floor(new Date(todayKey+'T12:00:00Z').getTime()/86400000)%QUOTES.length];
   const SCHEDULE=getSchedule(plan,overtime);
@@ -375,6 +377,7 @@ function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS}) {
         <button onClick={()=>go("habits")}><strong>{habitsDone} / {HABITS.length}</strong> habits done <span>→</span></button>
         <div className="meter"><div style={{width:habitPct+'%'}}/></div>
       </section>
+      <Strip p={p} open={()=>go('profile')}/>
       <button className="next" onClick={()=>go('schedule')}>
         <Icon name={nextItem?.icon||'moon'} size={24}/>
         <div><small>{nextItem?'Next up · '+nextItem.time:'Schedule'}</small>
@@ -1180,13 +1183,7 @@ function ProgressTab({ habits, workoutLog, bodyWeight, best,list }) {
     return getDateKey(d);
   });
 
-  const workoutsCompleted = last30.filter(k => {
-    const log = workoutLog[k];
-    const day = new Date(k+'T12:00:00').getDay();
-    const plan = WORKOUTS[[null,'A','walk','B','walk','C',null][day]];
-    return log && plan && plan.exercises.every((ex,i)=>
-      Array.from({length:ex.sets},(_,j)=>log['ex'+i]?.[j]).every(Boolean));
-  }).length;
+  const workoutsCompleted=last30.filter(k=>completed(k,workoutLog[k],WORKOUTS)).length;
 
   const firstDay = Object.keys(habits).sort()[0] || getDateKey();
   const habitScores = last30.filter(k=>k>=firstDay).map(k => {
@@ -1448,6 +1445,16 @@ export default function IronProtocol() {
       localStorage.setItem(key,raw);
       latest.current=raw;
       setData(next);
+      if(restoring)announce(null);
+      else{
+        const gain=progression(next,todayKey,d=>listAt(next.lists||{},d,HABITS),WORKOUTS,SUNDAY_RESET.map(r=>r.id),stats.best);
+        const diff=gain.xp-p.xp;
+        if(diff!==0){
+          const message=gain.index>p.index?'Rank up · '+gain.rank:gain.level>p.level?'Level '+gain.level:
+            gain.badges.find((b,i)=>b[2]>=b[3]&&p.badges[i][2]<b[3])?.[0];
+          announce({text:(message?message+' · ':'')+(diff>0?'+':'')+diff+' XP',index:gain.index,promotion:gain.index>p.index||gain.level>p.level});
+        }
+      }
       warn('');
       return true;
     }catch{warn('Could not save. Check available storage and try again.');return false;}
@@ -1482,7 +1489,14 @@ export default function IronProtocol() {
 
 
   const go=id=>{setTab(id);window.scrollTo(0,0)};
-  const title=TABS.find(t=>t.id===tab).label;
+  const title=TABS.find(t=>t.id===tab)?.label;
+  const p=useMemo(()=>progression(data,todayKey,list,WORKOUTS,SUNDAY_RESET.map(r=>r.id),stats.best),[data,todayKey,stats.best]);
+  const [notice,announce]=useState(null);
+  useEffect(()=>{
+    if(!notice)return;
+    const timer=setTimeout(()=>announce(null),2700);
+    return ()=>clearTimeout(timer);
+  },[notice]);
   return <div className="app">
     <header>
       <img src="/lion-bright-192.png" alt="" width="42" height="42"/>
@@ -1490,9 +1504,12 @@ export default function IronProtocol() {
       <button className="date" onClick={()=>go('schedule')}>{new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</button>
     </header>
     {warning && <aside role="alert">{warning}</aside>}
+    {notice && <div key={notice.text} className={notice.promotion?'notice promotion':'notice'} role="status">{notice.promotion?<Insignia index={notice.index}/>:<Icon name="shield" color="var(--red)"/>}{notice.text}</div>}
     <main key={tab+todayKey}>
-      {tab!=='home' && <h1>{title}<i/></h1>}
-      {tab==="home" && <HomeTab {...{plan,rows,habits,todayKey,overtime,go}}/>}
+      {tab==='profile' && <Profile {...{p,data,commit,go,Icon}} today={todayKey}/>}
+      {tab==='progress' && <Strip p={p} open={()=>go('profile')}/>}
+      {title && tab!=='home' && <h1>{title}<i/></h1>}
+      {tab==="home" && <HomeTab {...{p,plan,rows,habits,todayKey,overtime,go}}/>}
       {tab==="habits" && <HabitsTab {...{rows,list,saveRows,habits,todayKey}} setHabits={update('habits')} streaks={stats.current}/>}
       {tab==="fitness" && <FitnessTab {...{data,commit,end,start,workoutLog,todayKey,bodyWeight}} setWorkoutLog={update('workoutLog')} setBodyWeight={update('bodyWeight')}/>}
       {tab==="meals" && <MealsTab {...{plan,plans,savePlan,budget,saveBudget,shopping,setShopping,mealMode,overtime}} setMealMode={mode=>commit({...data,mealMode:mode})}/>}
@@ -1504,7 +1521,7 @@ export default function IronProtocol() {
       </>}
     </main>
     <nav aria-label="Sections">{TABS.map(t=>
-      <button key={t.id} aria-current={tab===t.id?'page':undefined} onClick={()=>go(t.id)}>
+      <button key={t.id} aria-current={(tab==='profile'?'home':tab)===t.id?'page':undefined} onClick={()=>go(t.id)}>
         <Icon name={t.icon} size={21}/>{t.label}
       </button>)}</nav>
   </div>

@@ -39,6 +39,8 @@ const money=x=>Number.isInteger(x)&&x>=0&&x<=9999900;
 const set=v=>v===null||(Array.isArray(v)&&v.length===2&&Number.isInteger(v[0])&&v[0]>0&&v[0]<=9999&&Number.isFinite(v[1])&&v[1]>=0&&v[1]<=9999);
 export function validate(v) {
   if (!map(v) || v.version!==2 ||
+      (v.callsign!==undefined&&(typeof v.callsign!=='string'||!v.callsign.trim()||v.callsign.length>22)) ||
+      (v.missions!==undefined&&!dates(v.missions,row=>every(row,(done,id)=>['3','5','6'].includes(id)&&typeof done==='boolean'))) ||
       (v.plans!==undefined&&(!Array.isArray(v.plans)||v.plans.length!==7||!v.plans.every(validPlan))) ||
       (v.lists!==undefined&&!dates(v.lists,validList)) ||
       (v.sessions!==undefined&&!dates(v.sessions,log=>every(log,rows=>Array.isArray(rows)&&rows.every(set)))) ||

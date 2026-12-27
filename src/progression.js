@@ -1,0 +1,73 @@
+import {weekOf} from './records.js';
+
+export const ranks=[
+ ['Recruit',0],['Warrior',500],['Spartan',1500],['Centurion',3500],
+ ['Gladiator',7500],['Commander',15000],['Warlord',30000],
+ ['Iron Lion',50000],['Legendary',100000]
+];
+export const traits=['Discipline','Strength','Endurance','Intelligence','Leadership','Wealth building','Fatherhood'];
+const challenges=[
+ ['Explain one new idea in your own words','Practice a skill for 10 minutes','Solve a problem two different ways','Test one thing you learned about AI','Teach someone a shortcut','Read five pages and summarize them','Write down one lesson from this week'],
+ ['Plan one step toward a paying client','Improve one portfolio example','Draft a reply to a potential buyer','Review one recurring expense','Improve a service description','Build a small demo for your portfolio','Review the week’s spending'],
+ ['Ask about the best part of the week','Share a story from your childhood','Give specific praise for effort','Solve a puzzle together','Give ten minutes of undivided attention','Plan a weekend activity together','Play a game together']
+];
+export function missions(day){
+ const n=Math.floor(Date.parse(day+'T00:00:00Z')/86400000);
+ return [3,5,6].map((id,i)=>({id,label:challenges[i][n%7]}));
+}
+export function completed(day,log,workouts){
+ const name=[null,'A','walk','B','walk','C',null][new Date(day+'T12:00:00').getDay()];
+ const plan=workouts[name];
+ return !!(log&&plan&&plan.exercises.every((ex,i)=>Array.from({length:ex.sets},(_,j)=>log['ex'+i]?.[j]).every(Boolean)));
+}
+export function progression(data,today,list,workouts,resetIds,best){
+ const totals=traits.map(()=>0), weeks={}, daily={};
+ let habits=0,sessions=0,missionsDone=0,resets=0,family=0;
+ const dates=new Set([today,...Object.keys(data.habits),...Object.keys(data.workoutLog),...Object.keys(data.missions||{})]);
+ for(const day of dates){
+  if(day>today)continue;
+  let points=0;
+  const award=(id,x)=>{totals[id]+=x;points+=x};
+  for(const h of list(day)){
+   if(!data.habits[day]?.[h.id])continue;
+   award(h.id==='workout'?1:h.id==='walk'?2:0,10);
+   habits++;
+  }
+  if(completed(day,data.workoutLog[day],workouts)){
+   award([2,4].includes(new Date(day+'T12:00:00').getDay())?2:1,40);
+   sessions++;
+  }
+  for(const {id} of missions(day)){
+   if(!data.missions?.[day]?.[id])continue;
+   award(id,20);missionsDone++;
+   if(id===6)family++;
+  }
+  daily[day]=points;
+  if(points){
+   const week=weekOf(day);
+   weeks[week]=(weeks[week]||0)+1;
+  }
+ }
+ const wins=Object.values(weeks).filter(n=>n>=5).length;
+ totals[0]+=wins*100;
+ for(const [week,checks] of Object.entries(data.resets)){
+  if(week>today||weekOf(week)!==week)continue;
+  const count=resetIds.filter(id=>checks[id]).length;
+  totals[4]+=count*10;
+  if(count===resetIds.length)resets++;
+ }
+ const xp=totals.reduce((a,b)=>a+b,0);
+ const index=ranks.filter(([,threshold])=>xp>=threshold).length-1;
+ const badges=[
+  ['First spark','Check a habit',habits,1,'bolt'],
+  ['Full force','Finish a session',sessions,1,'dumbbell'],
+  ['On a roll','Days in one habit streak',best,7,'flame'],
+  ['Clean slate','Finish a weekly reset',resets,1,'refresh'],
+  ['Field tested','Complete daily missions',missionsDone,10,'target'],
+  ['Time together','Fatherhood missions',family,5,'home'],
+  ['Hold the line','Win five-day challenges',wins,4,'shield'],
+  ['Iron will','Check off habits',habits,100,'checkCircle']
+ ];
+ return {xp,level:1+Math.floor(xp/200),index,rank:ranks[index][0],next:ranks[index+1],totals,badges,
+  activity:daily[today],days:weeks[weekOf(today)]||0};
+}

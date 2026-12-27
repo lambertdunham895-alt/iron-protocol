@@ -1,0 +1,43 @@
+.strip,.slab,.notice{border:1px solid var(--line);background:linear-gradient(115deg,#242932,#11141b);border-radius:18px;padding:16px}
+.strip{width:100%;display:flex;align-items:center;gap:12px;padding:12px 14px;text-align:left}
+.strip>div{flex:1}
+.strip .line,.attribute .line{margin:0}
+.strip b{font-size:25px;color:#bac3d0}
+.strip span,.attribute span,.tier span,.profile .hero span,.badges span{font-size:12px;color:#c2cad6;font-variant-numeric:tabular-nums}
+.track{background:#3a404c;border-radius:5px;overflow:hidden;height:5px;margin:7px 0}
+.track div{height:100%;background:linear-gradient(90deg,#ba0800,var(--red));transition:width .3s}
+.profile{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.profile>.line{margin:0}
+.profile button{font-size:14px;font-weight:650}
+.profile .hero h1{font-size:clamp(23px,7vw,34px);width:56%;overflow-wrap:anywhere;margin:12px 0 4px}
+.profile .hero .track{width:46%}
+.profile .hero span{display:block;text-shadow:0 1px 3px black}
+.rankname,.tier,.mission,.notice,.profile form{display:flex;align-items:center;gap:9px}
+.rankname{font-weight:750}
+.rankname svg{width:25px;height:34px}
+.mission{text-align:left;padding:13px 0;width:100%;border-top:1px solid #ffffff18}
+.mission>span{display:grid;place-items:center;width:23px;height:23px;border:1px solid #697282;border-radius:7px}
+.mission[aria-pressed=true]>span,.steps .lit{background:var(--deep-red);border-color:var(--red);color:white}
+.mission div,.tier strong{flex:1}
+.mission small{display:block;font-size:10px;margin-bottom:4px;color:var(--muted)}
+.mission b{font-size:12px;color:white}
+.slab p{font-size:13px;margin:12px 0 0}
+.steps,.badges{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin-top:12px}
+.steps div,.badges>div{background:#10131a;border:1px solid #363d49;border-radius:10px;padding:9px;text-align:center;color:#bfc8d7}
+.attribute,.tier{margin-top:14px;font-size:14px}
+.badges{grid-template-columns:repeat(2,1fr)}
+.badges>div{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:14px;padding:15px 5px}
+.badges .earned{color:white;border-color:#c02113;background:linear-gradient(#40140b,#16171a)}
+.badges small{font-size:10px;margin-top:auto}
+.earned svg{color:var(--red);filter:drop-shadow(0 0 8px #fe1e0866)}
+.profile form input{min-width:0;flex:1;padding:12px;font:inherit;border:1px solid #636974;background:#12151d;border-radius:9px}
+.notice{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);max-width:92%;width:max-content;z-index:6;box-shadow:0 8px 25px #0009;border-color:var(--red);padding:9px 16px;animation:promote .5s ease-out;pointer-events:none;font-weight:700}
+@keyframes promote{from{transform:translate(-50%,15px) scale(.85);opacity:0}65%{transform:translate(-50%,0) scale(1.06)}}
+.profile .hero{background-size:auto,min(49%,165px) auto,auto}
+.profile .hero h1{width:50%;font-size:clamp(22px,6.7vw,32px)}
+.profile .hero .rankname{font-size:clamp(13px,3.8vw,17px)}
+.profile .hero span{max-width:50%}
+.profile>.line small{letter-spacing:1px;font-size:11px}
+.notice.promotion{background:linear-gradient(120deg,#141923,#381107);border:1px solid #fa3319;box-shadow:0 0 22px #ff160b44;animation:promote .6s ease-out}
+.notice.promotion svg{animation:stamp .6s ease-out}
+@keyframes stamp{from{opacity:0;transform:scale(1.8)}70%{opacity:1;transform:scale(.9)}}
