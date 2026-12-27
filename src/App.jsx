@@ -1,3 +1,4 @@
+import {Legion,LegionLink} from './Legion';
 import {Command,Brief,questList} from './Command';
 import {adapt} from './adapt';
 import {Forge,ForgeLink,pictures} from './Forge';
@@ -97,9 +98,9 @@ const SCHEDULE_MEALS = [
 
 function getSchedule(plan,{times,block}) {
   const schedule= [...BASE_SCHEDULE,...(plan.meals.length?SCHEDULE_MEALS:[])]
-    .map((item,i)=>({...item,time:display(times[i])}))
+    .map((item,i)=>({...item,time:display(times[i]),minute:times[i]}))
     .filter(item=>plan.work||item.category!=='work');
-  if(block)schedule.push({icon:'calendar',label:block.name+' · until '+display(block.to),time:display(block.from),category:'event'});
+  if(block)schedule.push({icon:'calendar',label:block.name+' · until '+display(block.to),time:display(block.from),category:'event',minute:block.from});
   return schedule.sort((a,b)=>timeToMinutes(a.time)-timeToMinutes(b.time));
 }
 
@@ -381,6 +382,7 @@ function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS,p,quests,dayPlan,
         <button onClick={()=>go("habits")}><strong>{habitsDone} / {HABITS.length}</strong> habits done <span>→</span></button>
         <div className="meter"><div style={{width:habitPct+'%'}}/></div>
       </section>
+      <LegionLink go={go}/>
       <Brief {...{data,now,quests,p,dayPlan,todayKey,go}}/>
       <button className="next" onClick={()=>go('schedule')}>
         <Icon name={nextItem?.icon||'moon'} size={24}/>
@@ -1530,6 +1532,7 @@ export default function IronProtocol() {
     {warning && <aside role="alert">{warning}</aside>}
     {notice && <div key={notice.text} className={notice.promotion?'notice promotion':'notice'} role="status">{notice.promotion?<Insignia index={notice.index}/>:<Icon name="shield" color="var(--red)"/>}{notice.text}</div>}
     <main key={tab+todayKey}>
+      {tab==='legion' && <Legion {...{p,data,dayPlan,plan,rows,todayKey,quests,now,overtime,commit,go}} picture={pictures[skin]} schedule={getSchedule(plan,dayPlan)}/>}
       {tab==='command' && <Command {...{quests,dayPlan,p,now,plan,overtime,todayKey,data,commit,go}}/>}
       {tab==='forge' && <Forge {...{p,data,commit,go}} today={todayKey}/>}
       {tab==='profile' && <Profile {...{p,data,commit,go,Icon}} today={todayKey}/>}
@@ -1547,7 +1550,7 @@ export default function IronProtocol() {
       </>}
     </main>
     <nav aria-label="Sections">{TABS.map(t=>
-      <button key={t.id} aria-current={(['profile','forge','command'].includes(tab)?'home':tab)===t.id?'page':undefined} onClick={()=>go(t.id)}>
+      <button key={t.id} aria-current={(['profile','forge','command','legion'].includes(tab)?'home':tab)===t.id?'page':undefined} onClick={()=>go(t.id)}>
         <Icon name={t.icon} size={21}/>{t.label}
       </button>)}</nav>
   </div>

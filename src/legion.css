@@ -1,0 +1,45 @@
+.legionLink,.console,.audio-line,.legion form,.audio-line label,.approve,.signal{display:flex;align-items:center;gap:10px}
+.legionLink,.console{background:radial-gradient(ellipse at left,#340804,transparent 64%),#0c0e14;border:1px solid #60302a;padding:12px 16px;border-radius:15px}
+.legionLink{gap:15px;width:100%;font-size:14px}
+.legionLink strong{letter-spacing:2px}
+.legionLink span{margin-left:auto;color:#e5e9f2}
+.signal{gap:3px;height:29px}
+.signal i{margin:0;border-radius:2px;width:3px;background:var(--red);animation:frequency 2.5s infinite alternate ease-in-out}
+.active .signal i{animation-duration:.36s}
+@keyframes frequency{from{transform:scaleY(.32)}to{transform:scaleY(1)}}
+.legion{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+.legion>.line{margin:0}
+.console{justify-content:center;gap:24px;padding:12px 8px;overflow:hidden}
+.console h1{font-size:clamp(24px,7.5vw,36px);letter-spacing:3px;margin:0}
+.console small,.answer small{font-size:10px;letter-spacing:1px}
+.console .signal{margin-top:5px}
+.orb{width:clamp(90px,29vw,135px);aspect-ratio:1;display:grid;place-items:center;position:relative;border-radius:50%;background:#040405;box-shadow:0 0 20px #f20a0044}
+.orb img{width:80%;height:80%;object-fit:contain}
+.orb:after,.orb:before{content:'';position:absolute;inset:-3px;border-radius:50%;border:2px solid #ff200d;border-top-color:transparent;border-bottom-color:transparent;animation:orbit 14s linear infinite}
+.orb:before{inset:-7px;border:1px dashed #dedede66;animation-direction:reverse;animation-duration:44s}
+.active .orb{animation:beacon 1s ease infinite alternate}
+.active .orb:after{animation-duration:3s}
+@keyframes orbit{to{transform:rotate(360deg)}}
+@keyframes beacon{to{box-shadow:0 0 36px #ff1300bb}}
+.transcript{max-height:clamp(205px,34dvh,420px);overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.answer,.ask{border-radius:14px;padding:13px 15px;background:linear-gradient(120deg,#212630,#13161e);margin:4px 0}
+.answer small{color:#fff;border-left:3px solid var(--red);padding-left:7px}
+.answer p,.legion .ask{white-space:pre-line;color:#f5f7fa;margin:6px 0 0;font-size:15px;line-height:1.48}
+.legion .ask{background:#40100d;margin:10px 0 10px auto;width:fit-content;max-width:90%}
+.legion button,.audio-line label{font-size:13px;font-weight:700}
+.legion .jump{padding:0;color:#d8e1ef}
+.approve button,.legion form button,.shortcuts button{background:#262c36;border-radius:10px}
+.approve button{flex:1;margin-top:10px}
+.approve button:first-child{background:var(--deep-red)}
+.audio-line{justify-content:space-between;color:#d9e1ef}
+.audio-line label{min-height:44px;gap:5px}
+.audio-line input{accent-color:var(--deep-red);width:18px;height:18px}
+.shortcuts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.shortcuts button{padding:4px;font-size:12px}
+.legion form{gap:6px}
+.legion form input{background:#171b23;border:1px solid var(--line);padding:12px 9px;font-size:16px;border-radius:10px;min-width:0;width:100%}
+.legion form button{padding:0 13px}
+.legion form button:last-child{background:var(--deep-red)}
+.legion button:disabled{opacity:.6}
+.legion .privacy{margin:0;font-size:12px;line-height:1.5}
+@media(max-height:780px){.legion{gap:6px}.console{padding:10px 8px}.orb{width:90px}.answer{padding:10px 13px}.answer p{font-size:14px}.transcript{max-height:30dvh}}
