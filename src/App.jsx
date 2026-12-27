@@ -1,3 +1,5 @@
+import {Forge,ForgeLink,pictures} from './Forge';
+import {armor,equipped} from './forge';
 import {Strip,Profile,Insignia} from './Profile';
 import {progression,completed} from './progression';
 import {DishGuide,EditRoutine,EditHabits,Timer,SetLog,MealPlan,Budget} from './Controls';
@@ -378,6 +380,7 @@ function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS,p}) {
         <div className="meter"><div style={{width:habitPct+'%'}}/></div>
       </section>
       <Strip p={p} open={()=>go('profile')}/>
+      <ForgeLink p={p} go={go}/>
       <button className="next" onClick={()=>go('schedule')}>
         <Icon name={nextItem?.icon||'moon'} size={24}/>
         <div><small>{nextItem?'Next up · '+nextItem.time:'Schedule'}</small>
@@ -1450,7 +1453,11 @@ export default function IronProtocol() {
         const gain=progression(next,todayKey,d=>listAt(next.lists||{},d,HABITS),WORKOUTS,SUNDAY_RESET.map(r=>r.id),stats.best);
         const diff=gain.xp-p.xp;
         if(diff!==0){
-          const message=gain.index>p.index?'Rank up · '+gain.rank:gain.level>p.level?'Level '+gain.level:
+          const unlock=equipped(gain.level)>equipped(p.level);
+          const message=unlock?armor[equipped(gain.level)]+' Lion unlocked':
+            gain.boss.victories>p.boss.victories?'Boss defeated':
+            gain.campaigns.filter(c=>c.won).length>p.campaigns.filter(c=>c.won).length?'Campaign won':
+            gain.index>p.index?'Rank up · '+gain.rank:gain.level>p.level?'Level '+gain.level:
             gain.badges.find((b,i)=>b[2]>=b[3]&&p.badges[i][2]<b[3])?.[0];
           announce({text:(message?message+' · ':'')+(diff>0?'+':'')+diff+' XP',index:gain.index,promotion:gain.index>p.index||gain.level>p.level});
         }
@@ -1497,15 +1504,17 @@ export default function IronProtocol() {
     const timer=setTimeout(()=>announce(null),2700);
     return ()=>clearTimeout(timer);
   },[notice]);
-  return <div className="app">
+  const skin=equipped(p.level,data.armor);
+  return <div className="app" style={skin?{'--lion':'url("'+pictures[skin]+'")'}:undefined}>
     <header>
-      <img src="/lion-bright-192.png" alt="" width="42" height="42"/>
+      <img src={skin?pictures[skin]:"/lion-bright-192.png"} alt="" width="42" height="42"/>
       <strong>IRON PROTOCOL</strong>
       <button className="date" onClick={()=>go('schedule')}>{new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</button>
     </header>
     {warning && <aside role="alert">{warning}</aside>}
     {notice && <div key={notice.text} className={notice.promotion?'notice promotion':'notice'} role="status">{notice.promotion?<Insignia index={notice.index}/>:<Icon name="shield" color="var(--red)"/>}{notice.text}</div>}
     <main key={tab+todayKey}>
+      {tab==='forge' && <Forge {...{p,data,commit,go}} today={todayKey}/>}
       {tab==='profile' && <Profile {...{p,data,commit,go,Icon}} today={todayKey}/>}
       {tab==='progress' && <Strip p={p} open={()=>go('profile')}/>}
       {title && tab!=='home' && <h1>{title}<i/></h1>}
@@ -1521,7 +1530,7 @@ export default function IronProtocol() {
       </>}
     </main>
     <nav aria-label="Sections">{TABS.map(t=>
-      <button key={t.id} aria-current={(tab==='profile'?'home':tab)===t.id?'page':undefined} onClick={()=>go(t.id)}>
+      <button key={t.id} aria-current={(['profile','forge'].includes(tab)?'home':tab)===t.id?'page':undefined} onClick={()=>go(t.id)}>
         <Icon name={t.icon} size={21}/>{t.label}
       </button>)}</nav>
   </div>

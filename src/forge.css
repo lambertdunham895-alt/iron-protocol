@@ -1,0 +1,44 @@
+.forge-link,.forge .enemy,.showcase,.armory label{display:flex;align-items:center;gap:12px}
+.forge-link{padding:10px 15px;background:linear-gradient(110deg,#0b0c10,#211717);border:1px solid #60322b;border-radius:16px;text-align:left;width:100%}
+.forge-link img{border-radius:9px}
+.forge-link div,.enemy div,.showcase div{flex:1;min-width:0}
+.forge-link span{display:block;color:var(--muted);font-size:12px}
+.forge-link small{font-size:11px;letter-spacing:1px}
+.forge>.line{margin:0}
+.forge h1{margin:0 0 12px}
+.forge-tabs,.attacks,.shelf{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.forge-tabs{margin-bottom:14px;border-bottom:1px solid var(--line)}
+.forge-tabs button,.attacks button{font-size:13px;padding:3px;font-weight:700;color:var(--muted)}
+.forge-tabs button[aria-pressed=true]{color:white;box-shadow:inset 0 -3px var(--red)}
+.armory{background:linear-gradient(#030405,#12151c);padding:12px;border-radius:20px;border:1px solid var(--line)}
+.showcase{flex-direction:column;text-align:center;gap:4px}
+.showcase img{width:min(68%,245px);aspect-ratio:1;mix-blend-mode:screen;animation:stamp .35s ease-out}
+.showcase h2{font-size:clamp(18px,5.3vw,24px);letter-spacing:1px;color:white}
+.showcase p{margin:3px 0 12px;font-size:13px}
+.showcase small{color:#abb4c2;font-size:10px}
+.shelf{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+.shelf button{border:1px solid var(--line);background:#030405;padding:4px 1px;border-radius:8px;line-height:1.1}
+.shelf img{display:block;width:100%}
+.shelf span{font-size:10px;color:#dbe0eb}
+.shelf button[aria-pressed=true]{border-color:var(--red);box-shadow:0 0 10px #ff120038}
+.forge-action{width:100%;background:var(--deep-red);color:white;border-radius:10px;font-weight:750;margin-top:14px}
+.forge-action:disabled{background:#30343b;color:#d6dbe2;cursor:default}
+.armory label{font-size:13px;gap:6px;justify-content:center;min-height:44px}
+.armory input{accent-color:var(--deep-red);height:18px;width:18px}
+.enemy{background:#06070a;border-radius:12px;padding:10px}
+.enemy img{width:37%;mix-blend-mode:screen}
+.enemy strong,.enemy b,.attacks b{display:block}
+.enemy b,.attacks b{color:#fff;font-size:13px;margin-top:5px}
+.enemy .track{height:8px}
+.fallen{filter:grayscale(1);opacity:.5}
+.attacks button{background:#10131a;border-radius:9px;border:1px solid var(--line);font-size:12px;padding:8px 0}
+.attacks .weak,.attacks button[aria-pressed=true]{border-color:var(--red);background:#390e09;color:white}
+.campaigns input,.campaigns select{width:100%;min-height:44px;background:#11141b;border:1px solid #515969;font-size:16px;border-radius:10px;padding:10px;margin:10px 0}
+.campaigns strong{overflow-wrap:anywhere}
+.calendar{display:grid;grid-template-columns:repeat(10,1fr);gap:3px;margin-top:15px}
+.calendar span{background:#0e1015;border-radius:4px;text-align:center;padding:6px 0;font-size:11px;color:#afb6c1}
+.calendar .hit{background:var(--deep-red);color:white}
+.calendar .today{outline:1px solid white;color:white}
+.calendar .miss{text-decoration:line-through}
+.abandon{font-size:13px;color:var(--muted);text-decoration:underline}
+.campaigns details{margin-top:14px}

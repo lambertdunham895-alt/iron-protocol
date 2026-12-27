@@ -13,7 +13,7 @@ main{padding:0 14px calc(106px + env(safe-area-inset-bottom));animation:enter .2
 h1{font-size:32px;font-weight:900;letter-spacing:-1.4px;margin:2px 0 16px}
 i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--red);margin-left:4px;box-shadow:0 0 14px #ff0800}
 h2,small{font-size:12px;letter-spacing:1.6px;text-transform:uppercase;font-weight:800;color:#dce1eb;margin:0}
-.hero{background:linear-gradient(95deg,#181d26 1%,#171922 37%,transparent 61%),url('/lion-bright-512.png') right 2px center/52% auto no-repeat,#050407;border-radius:22px;border:1px solid var(--line);padding:20px 18px;box-shadow:0 10px 30px #0004}
+.hero{background:linear-gradient(95deg,#181d26 1%,#171922 37%,transparent 61%),var(--lion,url('/lion-bright-512.png')) right 2px center/52% auto no-repeat,#050407;border-radius:22px;border:1px solid var(--line);padding:20px 18px;box-shadow:0 10px 30px #0004}
 .hero h1{line-height:.99;font-size:clamp(33px,9vw,46px);letter-spacing:-1.5px;margin:14px 0 10px}
 .hero small{color:var(--silver);border-left:3px solid var(--red);padding-left:8px;letter-spacing:1px;font-size:11px;text-shadow:0 1px 3px black}
 .hero button{gap:6px;padding:0;font-size:13px;color:#d6deed;text-shadow:1px 1px 4px black}

@@ -1,3 +1,4 @@
+import {battles,campaignStats} from './forge.js';
 import {weekOf} from './records.js';
 
 export const ranks=[
@@ -21,25 +22,27 @@ export function completed(day,log,workouts){
  return !!(log&&plan&&plan.exercises.every((ex,i)=>Array.from({length:ex.sets},(_,j)=>log['ex'+i]?.[j]).every(Boolean)));
 }
 export function progression(data,today,list,workouts,resetIds,best){
+ const activity={};
  const totals=traits.map(()=>0), weeks={}, daily={};
  let habits=0,sessions=0,missionsDone=0,resets=0,family=0;
  const dates=new Set([today,...Object.keys(data.habits),...Object.keys(data.workoutLog),...Object.keys(data.missions||{})]);
  for(const day of dates){
   if(day>today)continue;
+  const log=activity[day]={habits:0,missions:0,sessions:0};
   let points=0;
   const award=(id,x)=>{totals[id]+=x;points+=x};
   for(const h of list(day)){
    if(!data.habits[day]?.[h.id])continue;
    award(h.id==='workout'?1:h.id==='walk'?2:0,10);
-   habits++;
+   habits++;log.habits++;
   }
   if(completed(day,data.workoutLog[day],workouts)){
    award([2,4].includes(new Date(day+'T12:00:00').getDay())?2:1,40);
-   sessions++;
+   sessions++;log.sessions++;
   }
   for(const {id} of missions(day)){
    if(!data.missions?.[day]?.[id])continue;
-   award(id,20);missionsDone++;
+   award(id,20);missionsDone++;log.missions++;
    if(id===6)family++;
   }
   daily[day]=points;
@@ -56,6 +59,10 @@ export function progression(data,today,list,workouts,resetIds,best){
   totals[4]+=count*10;
   if(count===resetIds.length)resets++;
  }
+ const boss=battles(activity,today);
+ const campaigns=(data.campaigns||[]).map(c=>campaignStats(c,activity,today));
+ totals[1]+=boss.victories*50;
+ for(const c of campaigns)if(c.won)totals[0]+=c.reward;
  const xp=totals.reduce((a,b)=>a+b,0);
  const index=ranks.filter(([,threshold])=>xp>=threshold).length-1;
  const badges=[
@@ -68,6 +75,6 @@ export function progression(data,today,list,workouts,resetIds,best){
   ['Hold the line','Win five-day challenges',wins,4,'shield'],
   ['Iron will','Check off habits',habits,100,'checkCircle']
  ];
- return {xp,level:1+Math.floor(xp/200),index,rank:ranks[index][0],next:ranks[index+1],totals,badges,
+ return {boss,campaigns,xp,level:1+Math.floor(xp/200),index,rank:ranks[index][0],next:ranks[index+1],totals,badges,
   activity:daily[today],days:weeks[weekOf(today)]||0};
 }

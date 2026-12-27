@@ -1,3 +1,4 @@
+import {ForgeLink} from './Forge';
 import {useState} from 'react';
 import {traits,ranks,missions} from './progression';
 import './profile.css';
@@ -45,6 +46,7 @@ export function Profile({p,data,commit,today,Icon,go}){
     <Meter value={p.xp%200} total={200}/>
     <span>{200-p.xp%200} XP to level {p.level+1}</span>
   </section>
+  <ForgeLink p={p} go={go}/>
   <section className="slab">
    <div className="line"><h2>Daily missions</h2><strong>{count} / 3</strong></div>
    {tasks.map(t=><button key={t.id} className="mission" aria-pressed={!!checks[t.id]} onClick={()=>toggle(t.id)}>

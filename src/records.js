@@ -37,8 +37,15 @@ const date = k => typeof k==='string' && /^\d{4}-\d\d-\d\d$/.test(k) && offset(k
 const dates = (v,test) => every(v,(x,k)=>date(k)&&test(x));
 const money=x=>Number.isInteger(x)&&x>=0&&x<=9999900;
 const set=v=>v===null||(Array.isArray(v)&&v.length===2&&Number.isInteger(v[0])&&v[0]>0&&v[0]<=9999&&Number.isFinite(v[1])&&v[1]>=0&&v[1]<=9999);
+function validCampaigns(rows){
+  return Array.isArray(rows)&&rows.length<=500&&rows.every((c,i)=>map(c)&&date(c.start)&&
+    typeof c.name==='string'&&c.name.trim()&&c.name.length<=42&&[0,1,2].includes(c.focus)&&
+    [30,60,90].includes(c.duration)&&(!i||offset(rows[i-1].start,rows[i-1].duration)<=c.start));
+}
 export function validate(v) {
   if (!map(v) || v.version!==2 ||
+      (v.armor!=null&&(!Number.isInteger(v.armor)||v.armor<0||v.armor>5)) ||
+      (v.campaigns!==undefined&&!validCampaigns(v.campaigns)) ||
       (v.callsign!==undefined&&(typeof v.callsign!=='string'||!v.callsign.trim()||v.callsign.length>22)) ||
       (v.missions!==undefined&&!dates(v.missions,row=>every(row,(done,id)=>['3','5','6'].includes(id)&&typeof done==='boolean'))) ||
       (v.plans!==undefined&&(!Array.isArray(v.plans)||v.plans.length!==7||!v.plans.every(validPlan))) ||
