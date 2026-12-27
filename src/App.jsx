@@ -302,7 +302,7 @@ const formatCountdown = (mins) => {
 
 // ─── SUB-COMPONENTS ─────────────────────────────────────────────────────────
 
-const ProgressRing = ({ pct, size = 60, stroke = 5, color = "#ff4656" }) => {
+const ProgressRing = ({ pct, size = 60, stroke = 5, color = "var(--red)" }) => {
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
   const offset = circ - (pct / 100) * circ;
@@ -379,8 +379,8 @@ function HomeTab({habits,todayKey,overtime,go}) {
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 20 }}>
                   <div style={{
                     width: 10, height: 10, borderRadius: "50%", flexShrink: 0,
-                    background: isCurrent ? "#ff4656" : isPast ? "#4ade80" : "rgba(255,255,255,0.15)",
-                    boxShadow: isCurrent ? "0 0 10px rgba(220,38,38,0.6)" : "none",
+                    background: isCurrent ? "var(--red)" : isPast ? "#4ade80" : "rgba(255,255,255,0.15)",
+                    boxShadow: isCurrent ? "0 0 10px rgba(235,12,0,0.6)" : "none",
                   }} />
                   {i < SCHEDULE.length - 1 && (
                     <div style={{ width: 2, flex: 1, background: isPast ? "rgba(74,222,128,0.3)" : "rgba(255,255,255,0.07)" }} />
@@ -389,7 +389,7 @@ function HomeTab({habits,todayKey,overtime,go}) {
                 <div style={{ flex: 1, paddingBottom: 16, opacity: isPast && !isCurrent ? 0.82 : 1 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 14, fontWeight: isCurrent ? 700 : 500, color: isCurrent ? "#fff" : "rgba(255,255,255,0.7)" }}>
-                      <Icon name={item.icon} size={15} color={isCurrent ? "#ff4656" : "rgba(255,255,255,0.45)"} />
+                      <Icon name={item.icon} size={15} color={isCurrent ? "var(--red)" : "rgba(255,255,255,0.45)"} />
                       {item.label}
                     </span>
                     <span style={{ fontSize: 12, color: "#bbc3d1", fontVariantNumeric: "tabular-nums" }}>{item.time}</span>
@@ -461,8 +461,8 @@ function HabitsTab({ habits, setHabits, todayKey, streaks }) {
             return (
               <div key={i} style={{
                 padding: "8px 0", borderRadius: 8,
-                background: isToday ? "rgba(220,38,38,0.15)" : "transparent",
-                border: isToday ? "1px solid rgba(220,38,38,0.3)" : "1px solid transparent",
+                background: isToday ? "rgba(235,12,0,0.15)" : "transparent",
+                border: isToday ? "1px solid rgba(235,12,0,0.3)" : "1px solid transparent",
               }}>
                 <div style={{ fontSize: 12, color: "#bbc3d1", marginBottom: 4 }}>{DAYS[i]}</div>
                 <div style={{ display: "flex", justifyContent: "center", height: 18, alignItems: "center" }}>
@@ -568,7 +568,7 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
             </div>
             <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>25 lb Dumbbells Only</div>
           </div>
-          <IconTile name="dumbbell" color="#ff4656" bg="rgba(220,38,38,0.1)" size={40} />
+          <IconTile name="dumbbell" color="var(--red)" bg="rgba(235,12,0,0.1)" size={40} />
         </div>
 
         {todayWorkout ? (
@@ -590,7 +590,7 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
                     {Array.from({ length: ex.sets }).map((_, setIdx) => (
                       <button key={setIdx} aria-pressed={!!exSets[setIdx]} aria-label={ex.name+" set "+(setIdx+1)} onClick={() => toggleSet(exIdx, setIdx)} style={{
                         width: 44, height: 44, borderRadius: 10, border: "none", cursor: "pointer",
-                        background: exSets[setIdx] ? "#ff4656" : "rgba(255,255,255,0.08)",
+                        background: exSets[setIdx] ? "var(--deep-red)" : "rgba(255,255,255,0.08)",
                         color: exSets[setIdx] ? "#fff" : "#bbc3d1",
                         fontSize: 12, fontWeight: 700,
                         transition: "all 0.15s",
@@ -627,7 +627,7 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
                 </span>
                 <div style={{
                   width: "100%", maxWidth: 28, height: h, borderRadius: 4,
-                  background: w.weight ? (i === 6 ? "#ff4656" : "rgba(59,130,246,0.5)") : "rgba(255,255,255,0.05)",
+                  background: w.weight ? (i === 6 ? "var(--red)" : "rgba(59,130,246,0.5)") : "rgba(255,255,255,0.05)",
                 }} />
                 <span style={{ fontSize: 12, color: "#bbc3d1" }}>{w.date}</span>
               </div>
@@ -645,7 +645,7 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
             opacity: w.day.includes(dayName) ? 1 : 0.85,
           }}>
             <span style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>{w.day}</span>
-            <span style={{ fontSize: 13, fontWeight: 600, color: w.day.includes(dayName) ? "#ff4656" : "rgba(255,255,255,0.5)" }}>{w.name.split("—")[1] || w.name}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: w.day.includes(dayName) ? "var(--silver)" : "rgba(255,255,255,0.5)" }}>{w.name.split("—")[1] || w.name}</span>
           </div>
         ))}
       </div>
@@ -727,7 +727,7 @@ function ShoppingList({ shopping, setShopping }) {
         display: "flex", alignItems: "center", gap: 12, width: "100%",
         background: "none", border: "none", cursor: "pointer", padding: 0, textAlign: "left",
       }}>
-        <IconTile name="cart" color="#ff4656" bg="rgba(220,38,38,0.1)" size={40} />
+        <IconTile name="cart" color="var(--red)" bg="rgba(235,12,0,0.1)" size={40} />
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>Weekly Shopping List</div>
           <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>
@@ -743,9 +743,9 @@ function ShoppingList({ shopping, setShopping }) {
           <div style={{
             display: "flex", alignItems: "center", gap: 10,
             padding: "12px 14px", borderRadius: 10, marginBottom: 16,
-            background: "rgba(220,38,38,0.05)", border: "1px solid rgba(220,38,38,0.12)",
+            background: "rgba(235,12,0,0.05)", border: "1px solid rgba(235,12,0,0.12)",
           }}>
-            <Icon name="utensils" size={16} color="#ff4656" />
+            <Icon name="utensils" size={16} color="var(--red)" />
             <div>
               <div style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>Enough for this week</div>
               <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 1 }}>8 meals · Mon–Thu · 2 a day</div>
@@ -768,7 +768,7 @@ function ShoppingList({ shopping, setShopping }) {
           {/* Sections */}
           {sections.map((sec, si) => (
             <div key={si} style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1.5, color: "#ff4656", marginBottom: 8 }}>{sec.section}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1.5, color: "var(--silver)", marginBottom: 8 }}>{sec.section}</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {sec.items.map((item, ii) => {
                   const isChecked = !!checked[item.name];
@@ -805,8 +805,8 @@ function ShoppingList({ shopping, setShopping }) {
                         <span style={{
                           fontSize: 12, fontWeight: 700, flexShrink: 0,
                           padding: "3px 9px", borderRadius: 6,
-                          background: isChecked ? "rgba(255,255,255,0.04)" : "rgba(220,38,38,0.1)",
-                          color: isChecked ? "#bbc3d1" : "#f87171",
+                          background: isChecked ? "rgba(255,255,255,0.04)" : "rgba(235,12,0,0.1)",
+                          color: isChecked ? "#bbc3d1" : "var(--silver)",
                           fontVariantNumeric: "tabular-nums",
                         }}>
                           {qty}
@@ -841,8 +841,8 @@ function ShoppingList({ shopping, setShopping }) {
             />
             <button onClick={addCustom} style={{
               padding: "0 16px", borderRadius: 9, cursor: "pointer",
-              background: "rgba(220,38,38,0.15)", border: "1px solid rgba(220,38,38,0.3)",
-              color: "#ff4656", fontSize: 14, fontWeight: 700,
+              background: "rgba(235,12,0,0.15)", border: "1px solid rgba(235,12,0,0.3)",
+              color: "var(--silver)", fontSize: 14, fontWeight: 700,
               display: "flex", alignItems: "center", gap: 4,
             }}>
               <Icon name="plus" size={14} stroke={2.5} /> Add
@@ -899,8 +899,8 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
             return (
               <button key={m.id} onClick={() => setMealMode(m.id)} style={{
                 flex: 1, padding: "10px 8px", borderRadius: 9, cursor: "pointer", border: "none",
-                background: active ? "rgba(220,38,38,0.15)" : "transparent",
-                color: active ? "#ff4656" : "rgba(255,255,255,0.45)",
+                background: active ? "rgba(235,12,0,0.15)" : "transparent",
+                color: active ? "var(--silver)" : "rgba(255,255,255,0.45)",
                 fontSize: 12.5, fontWeight: 700, letterSpacing: 0.3,
                 transition: "all 0.15s",
               }}>
@@ -926,7 +926,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
         <>
           <div style={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <IconTile name="target" color="#ff4656" bg="rgba(220,38,38,0.1)" size={40} />
+              <IconTile name="target" color="var(--red)" bg="rgba(235,12,0,0.1)" size={40} />
               <div>
                 <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>{dayName}'s Meals</div>
                 <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>
@@ -958,19 +958,19 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
             return (
               <div key={i} style={{
                 ...styles.card,
-                border: isNext ? "1px solid rgba(220,38,38,0.3)" : "1px solid rgba(255,255,255,0.06)",
+                border: isNext ? "1px solid rgba(235,12,0,0.3)" : "1px solid rgba(255,255,255,0.06)",
                 opacity: isPast ? 0.85 : 1,
               }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <Icon name="utensils" size={16} color={isNext ? "#ff4656" : "rgba(255,255,255,0.5)"} />
+                    <Icon name="utensils" size={16} color={isNext ? "var(--red)" : "rgba(255,255,255,0.5)"} />
                     <div>
-                      <div style={{ fontSize: 15, fontWeight: 700, color: isNext ? "#ff4656" : "#fff" }}>{meal.label}</div>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: isNext ? "var(--silver)" : "#fff" }}>{meal.label}</div>
                       <div style={{ fontSize: 12, color: "#bbc3d1" }}>{time}</div>
                     </div>
                   </div>
                   {isNext && (
-                    <span style={{ fontSize: 12, padding: "3px 10px", borderRadius: 20, background: "rgba(220,38,38,0.15)", color: "#ff4656", fontWeight: 600 }}>
+                    <span style={{ fontSize: 12, padding: "3px 10px", borderRadius: 20, background: "rgba(235,12,0,0.15)", color: "var(--silver)", fontWeight: 600 }}>
                       Next Meal
                     </span>
                   )}
@@ -980,7 +980,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
                     fontSize: 15, fontWeight: 600, color: "#fff",
                     padding: "12px 14px", borderRadius: 10,
                     background: "rgba(255,255,255,0.03)",
-                    borderLeft: "3px solid #ff4656",
+                    borderLeft: "3px solid var(--red)",
                   }}>
                     {dish}
                   </div>
@@ -1023,7 +1023,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
                 <div key={dIdx}>
                   <div style={{
                     fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1.5,
-                    color: isToday ? "#ff4656" : "rgba(255,255,255,0.45)", marginBottom: 6,
+                    color: isToday ? "var(--silver)" : "rgba(255,255,255,0.45)", marginBottom: 6,
                     display: "flex", alignItems: "center", gap: 8,
                   }}>
                     {dName}{isToday ? " · Today" : ""}
@@ -1094,7 +1094,7 @@ function ScheduleTab({ overtime, setOvertime }) {
           )}
         </div>
         {adjustedSchedule.map((item, i) => {
-          const catColors = { routine: "#8b5cf6", meal: "#f59e0b", work: "#3b82f6", fitness: "#ff4656", sleep: "#6366f1" };
+          const catColors = { routine: "#8b5cf6", meal: "#f59e0b", work: "#3b82f6", fitness: "var(--red)", sleep: "#6366f1" };
           const color = catColors[item.category] || "#666";
           return (
             <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: i < adjustedSchedule.length - 1 ? "1px solid rgba(255,255,255,0.05)" : "none" }}>
@@ -1172,7 +1172,7 @@ function ProgressTab({ habits, workoutLog, bodyWeight, best }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         {[
-          { label: "Workouts", value: workoutsCompleted, sub: "last 30 days", color: "#ff4656", icon: "dumbbell" },
+          { label: "Workouts", value: workoutsCompleted, sub: "last 30 days", color: "var(--red)", icon: "dumbbell" },
           { label: "Avg Weight", value: avgWeight, sub: "lbs", color: "#3b82f6", icon: "chart" },
           { label: "Habit Score", value: `${totalHabitPct}%`, sub: habitScores.length===1?"1 day tracked":habitScores.length+" days tracked", color: "#4ade80", icon: "check" },
           { label: "Best Streak", value: maxStreak, sub: "days", color: "#f59e0b", icon: "flame" },
@@ -1206,7 +1206,7 @@ function ProgressTab({ habits, workoutLog, bodyWeight, best }) {
                 <span style={{ fontSize: 12, color: "#bbc3d1" }}>{Math.round(pct)}%</span>
                 <div style={{
                   width: "100%", maxWidth: 32, height: Math.max(4, pct * 0.8), borderRadius: 4,
-                  background: pct === 100 ? "#4ade80" : pct >= 50 ? "#f59e0b" : pct > 0 ? "#ff4656" : "rgba(255,255,255,0.05)",
+                  background: pct === 100 ? "#4ade80" : pct >= 50 ? "#f59e0b" : pct > 0 ? "var(--red)" : "rgba(255,255,255,0.05)",
                   transition: "height 0.3s",
                 }} />
                 <span style={{ fontSize: 12, color: "#bbc3d1" }}>{DAYS[i]}</span>
@@ -1223,7 +1223,7 @@ function ProgressTab({ habits, workoutLog, bodyWeight, best }) {
             const dayH = habits[key] || {};
             const score = HABITS.filter(h => dayH[h.id]).length;
             const pct = score / HABITS.length;
-            const bg = pct === 1 ? "#4ade80" : pct >= 0.75 ? "#22c55e" : pct >= 0.5 ? "#f59e0b" : pct > 0 ? "#ff4656" : "rgba(255,255,255,0.04)";
+            const bg = pct === 1 ? "#4ade80" : pct >= 0.75 ? "#22c55e" : pct >= 0.5 ? "#f59e0b" : pct > 0 ? "var(--deep-red)" : "rgba(255,255,255,0.04)";
             return (
               <div key={i} style={{
                 aspectRatio: "1", borderRadius: 4, background: bg,
@@ -1337,7 +1337,7 @@ const styles = {
   progressFill: {
     height: "100%",
     borderRadius: 3,
-    background: "linear-gradient(90deg, #ff4656, #ff7882)",
+    background: "linear-gradient(90deg, var(--deep-red), var(--red))",
     transition: "width 0.6s ease",
   },
   smallBtn: {
@@ -1354,8 +1354,8 @@ const styles = {
     width: "100%",
     padding: "14px 16px",
     borderRadius: 10,
-    background: "rgba(220,38,38,0.08)",
-    border: "1px solid rgba(220,38,38,0.15)",
+    background: "rgba(235,12,0,0.08)",
+    border: "1px solid rgba(235,12,0,0.15)",
     color: "#fff",
     fontSize: 14,
     fontWeight: 600,
