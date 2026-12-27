@@ -1,3 +1,4 @@
+import {validPlan,validList} from './plans.js';
 export function dateKey(d = new Date()) {
   const pad = n => String(n).padStart(2, "0");
   return [d.getFullYear(), pad(d.getMonth()+1), pad(d.getDate())].join("-");
@@ -34,8 +35,14 @@ const every = (v,test) => map(v) && Object.entries(v).every(([k,x])=>
 const bools = v => every(v,x=>typeof x==='boolean');
 const date = k => typeof k==='string' && /^\d{4}-\d\d-\d\d$/.test(k) && offset(k,0)===k;
 const dates = (v,test) => every(v,(x,k)=>date(k)&&test(x));
+const money=x=>Number.isInteger(x)&&x>=0&&x<=9999900;
+const set=v=>v===null||(Array.isArray(v)&&v.length===2&&Number.isInteger(v[0])&&v[0]>0&&v[0]<=9999&&Number.isFinite(v[1])&&v[1]>=0&&v[1]<=9999);
 export function validate(v) {
-  if (!map(v) || v.version!==2 || !dates(v.habits,bools) ||
+  if (!map(v) || v.version!==2 ||
+      (v.plans!==undefined&&(!Array.isArray(v.plans)||v.plans.length!==7||!v.plans.every(validPlan))) ||
+      (v.lists!==undefined&&!dates(v.lists,validList)) ||
+      (v.sessions!==undefined&&!dates(v.sessions,log=>every(log,rows=>Array.isArray(rows)&&rows.every(set)))) ||
+      (v.budgets!==undefined&&!dates(v.budgets,b=>map(b)&&money(b.limit)&&every(b.prices,money))) || !dates(v.habits,bools) ||
       !dates(v.workoutLog,log=>every(log,sets=>Array.isArray(sets)&&sets.every(x=>x===null||typeof x==='boolean'))) ||
       !dates(v.bodyWeight,w=>Number.isFinite(w)&&w>0) ||
       !dates(v.overtime,h=>Number.isInteger(h*2)&&h>=0&&h<=4) ||

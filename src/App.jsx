@@ -1,3 +1,5 @@
+import {DishGuide,EditRoutine,EditHabits,Timer,SetLog,MealPlan,Budget} from './Controls';
+import {defaults,adjusted,display,fits,listAt} from './plans';
 import {dateKey as getDateKey, weekOf, streakStats, key, previous, readRecords, blank, validate} from './records';
 import Backup from './Backup';
 import './theme.css';
@@ -66,9 +68,9 @@ const QUOTES = [
   "Build the body. Sharpen the mind. Forge the discipline.",
 ];
 
-// Eating days are Mon–Thu. Fri/Sat/Sun are fasting days (no meals).
-const EATING_DAYS = [1, 2, 3, 4];
-const isEatingDay = (d = new Date()) => EATING_DAYS.includes(d.getDay());
+
+
+
 
 // The daily routine, minus meals (meals are injected per day below).
 const BASE_SCHEDULE = [
@@ -87,20 +89,26 @@ const SCHEDULE_MEALS = [
   { time: "5:00 PM", label: "Meal 2", icon: "utensils", category: "meal" },
 ];
 
-// Build the full timeline for a given day, sorted by time.
-function shifted(time, hours) {
-  const min = timeToMinutes(time);
-  if (!hours || min<900) return time;
-  const end=min+hours*60;
-  return (Math.floor(end/60)%12||12)+':'+String(end%60).padStart(2,'0')+' PM';
-}
-function getSchedule(d, hours) {
-  const off = [0,6].includes(d.getDay());
-  return [...BASE_SCHEDULE,...(isEatingDay(d)?SCHEDULE_MEALS:[])]
-    .filter(item=>!off || item.category!=='work')
-    .map(item=>({...item,time:shifted(item.time,off?0:hours)}))
+function getSchedule(plan,hours) {
+  const times=adjusted(plan,hours);
+  return [...BASE_SCHEDULE,...(plan.meals.length?SCHEDULE_MEALS:[])]
+    .map((item,i)=>({...item,time:display(times[i])}))
+    .filter(item=>plan.work||item.category!=='work')
     .sort((a,b)=>timeToMinutes(a.time)-timeToMinutes(b.time));
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 const HABITS = [
   { id: "wake", label: "Wake on time", icon: "sun" },
@@ -216,18 +224,25 @@ const ALWAYS_ITEMS = [
 
 const SECTION_ORDER = ["Protein", "Produce", "Grains & Carbs", "Pantry & Extras"];
 
-// Count how many times each ingredient appears across the week's 8 meals
-// (2 meals × Mon–Thu, standard rotation). This is fixed week to week.
-const planNeeds = () => {
-  const tally = {};
-  MEALS.forEach(meal => {
-    for (let day = 0; day < 4; day++) { // Mon–Thu
-      const dish = meal.suggestions[day % meal.suggestions.length];
-      dish.needs.forEach(n => { tally[n] = (tally[n] || 0) + 1; });
-    }
+function planNeeds(plans){
+  const tally={};
+  for(const plan of plans)plan.meals.forEach((choice,i)=>{
+    for(const ingredient of MEALS[i].suggestions[choice].needs)
+      tally[ingredient]=(tally[ingredient]||0)+1;
   });
   return tally;
-};
+}
+
+
+
+
+
+
+
+
+
+
+
 
 // Turn an ingredient + how many servings the plan needs into a practical amount.
 const planQty = (name, count) => {
@@ -337,10 +352,10 @@ const IconTile = ({ name, color = "rgba(255,255,255,0.7)", bg = "rgba(255,255,25
 
 // ─── TAB: HOME ──────────────────────────────────────────────────────────────
 
-function HomeTab({habits,todayKey,overtime,go}) {
+function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS}) {
   const now=getCurrentMinutes();
   const quote=QUOTES[Math.floor(new Date(todayKey+'T12:00:00Z').getTime()/86400000)%QUOTES.length];
-  const SCHEDULE=getSchedule(new Date(),overtime);
+  const SCHEDULE=getSchedule(plan,overtime);
   const todayHabits = habits[todayKey] || {};
   const habitsDone = HABITS.filter(h => todayHabits[h.id]).length;
   const habitPct = Math.round((habitsDone / HABITS.length) * 100);
@@ -355,7 +370,7 @@ function HomeTab({habits,todayKey,overtime,go}) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <section className="hero">
-        <small>{getDayName()} · {[0,6].includes(new Date().getDay())?'Day off':'Workday'}</small>
+        <small>{getDayName()} · {!plan.work?'Day off':'Workday'}</small>
         <h1>Daily<br/>Protocol<i/></h1>
         <button onClick={()=>go("habits")}><strong>{habitsDone} / {HABITS.length}</strong> habits done <span>→</span></button>
         <div className="meter"><div style={{width:habitPct+'%'}}/></div>
@@ -407,7 +422,7 @@ function HomeTab({habits,todayKey,overtime,go}) {
 
 // ─── TAB: HABITS ────────────────────────────────────────────────────────────
 
-function HabitsTab({ habits, setHabits, todayKey, streaks }) {
+function HabitsTab({ habits, setHabits, todayKey, streaks, rows:HABITS, list, saveRows }) {
   const todayHabits = habits[todayKey] || {};
   const done = HABITS.filter(h => todayHabits[h.id]).length;
   const pct = Math.round((done / HABITS.length) * 100);
@@ -425,13 +440,14 @@ function HabitsTab({ habits, setHabits, todayKey, streaks }) {
   const weekScore = elapsed.reduce((acc, d) => {
     const key = getDateKey(d);
     const dayHabits = habits[key] || {};
-    return acc + HABITS.filter(h => dayHabits[h.id]).length;
+    return acc + list(key).filter(h => dayHabits[h.id]).length;
   }, 0);
-  const maxWeekScore = Math.max(1,elapsed.length) * HABITS.length;
+  const maxWeekScore=Math.max(1,elapsed.reduce((n,d)=>n+list(getDateKey(d)).length,0));
   const weekPct = Math.round((weekScore / maxWeekScore) * 100);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <EditHabits rows={HABITS} save={saveRows}/>
       <div style={{ display: "flex", gap: 12 }}>
         <div style={{ ...styles.card, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", padding: 16 }}>
           <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -455,8 +471,8 @@ function HabitsTab({ habits, setHabits, todayKey, streaks }) {
           {weekDates.map((d, i) => {
             const key = getDateKey(d);
             const dayHabits = habits[key] || {};
-            const dayDone = HABITS.filter(h => dayHabits[h.id]).length;
-            const dayPct = Math.round((dayDone / HABITS.length) * 100);
+            const dayDone = list(key).filter(h => dayHabits[h.id]).length;
+            const dayPct = Math.round((dayDone / list(key).length) * 100);
             const isToday = key === todayKey;
             return (
               <div key={i} style={{
@@ -518,11 +534,25 @@ function HabitsTab({ habits, setHabits, todayKey, streaks }) {
 
 // ─── TAB: FITNESS ───────────────────────────────────────────────────────────
 
-function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWeight }) {
+function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWeight, data, commit, end, start }) {
   const dayName = getDayName();
   const workoutKey = dayName === "Monday" ? "A" : dayName === "Wednesday" ? "B" : dayName === "Friday" ? "C" : ["Tuesday","Thursday"].includes(dayName) ? "walk" : null;
   const todayWorkout = workoutKey ? WORKOUTS[workoutKey] : null;
   const todayLog = workoutLog[todayKey] || {};
+  const sessions=data.sessions||{};
+  const entries=sessions[todayKey]||{};
+  const past=Object.keys(sessions).filter(d=>d<todayKey).sort().reverse();
+  function lastSession(i){
+    const date=past.find(d=>sessions[d][workoutKey+i]?.some(Boolean));
+    return date?{date,values:sessions[date][workoutKey+i],
+      history:past.flatMap(day=>sessions[day][workoutKey+i]||[])}:null;
+  }
+  function saveSets(i,values){
+    const next=[...(todayLog['ex'+i]||[])];
+    values.forEach((v,j)=>{if(v)next[j]=true;else if(entries[workoutKey+i]?.[j])next[j]=false});
+    return commit({...data,sessions:{...sessions,[todayKey]:{...entries,[workoutKey+i]:values}},
+      workoutLog:{...workoutLog,[todayKey]:{...todayLog,['ex'+i]:next}}});
+  }
 
   const toggleSet = (exIdx, setIdx) => {
     setWorkoutLog(prev => {
@@ -560,13 +590,14 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <Timer end={end} start={start}/>
       <div style={styles.card}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
           <div>
             <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>
               {todayWorkout ? todayWorkout.name : "Rest Day"}
             </div>
-            <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>25 lb Dumbbells Only</div>
+            <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>{todayWorkout?"Tap sets to check off or log details below.":"Weekly split below"}</div>
           </div>
           <IconTile name="dumbbell" color="var(--red)" bg="rgba(235,12,0,0.1)" size={40} />
         </div>
@@ -599,6 +630,7 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
                       </button>
                     ))}
                   </div>
+                  <SetLog ex={ex} index={exIdx} entry={entries[workoutKey+exIdx]} last={lastSession(exIdx)} save={saveSets}/>
                 </div>
               );
             })}
@@ -655,15 +687,15 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
 
 // ─── TAB: MEALS ─────────────────────────────────────────────────────────────
 
-function ShoppingList({ shopping, setShopping }) {
+function ShoppingList({ shopping, setShopping, plans,budget,saveBudget }) {
   const [open, setOpen] = useState(false);
   const [newItem, setNewItem] = useState("");
   const checked = shopping.checked || {};
   const custom = shopping.custom || [];
 
-  // Build the list from the week's meal plan: each ingredient appears once, sized
-  // to how many of the 8 weekly meals actually use it.
-  const needs = useMemo(() => planNeeds(), []);
+  const needs = useMemo(()=>planNeeds(plans),[plans]);
+
+
   const planSections = useMemo(() => {
     const map = {};
     SECTION_ORDER.forEach(s => { map[s] = []; });
@@ -677,8 +709,8 @@ function ShoppingList({ shopping, setShopping }) {
     return SECTION_ORDER.map(s => ({ section: s, items: map[s] })).filter(sec => sec.items.length > 0);
   }, [needs]);
 
-  const sections = custom.length
-    ? [...planSections, { section: "Extras", isCustom: true, items: custom.map(c => ({ name: c })) }]
+  const sections = custom.some(n=>!needs[n])
+    ? [...planSections, { section: "Extras", isCustom: true, items: custom.filter(n=>!needs[n]).map(c => ({ name: c })) }]
     : planSections;
 
   const allNames = sections.flatMap(s => s.items.map(it => it.name));
@@ -736,10 +768,11 @@ function ShoppingList({ shopping, setShopping }) {
         </div>
         <Icon name="chevronDown" size={20} color="rgba(255,255,255,0.4)" style={{ transform: open ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
       </button>
+      <Budget items={allNames} checked={checked} budget={budget} save={saveBudget}/>
 
       {open && (
         <div style={{ marginTop: 16 }}>
-          {/* Plan summary — the list is built from the week's 8 meals */}
+
           <div style={{
             display: "flex", alignItems: "center", gap: 10,
             padding: "12px 14px", borderRadius: 10, marginBottom: 16,
@@ -747,8 +780,8 @@ function ShoppingList({ shopping, setShopping }) {
           }}>
             <Icon name="utensils" size={16} color="var(--red)" />
             <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>Enough for this week</div>
-              <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 1 }}>8 meals · Mon–Thu · 2 a day</div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>Weekly ingredients</div>
+              <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 1 }}>{plans.reduce((n,p)=>n+p.meals.length,0)} meals planned</div>
             </div>
           </div>
 
@@ -850,7 +883,7 @@ function ShoppingList({ shopping, setShopping }) {
           </div>
 
           <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 12, textAlign: "center" }}>
-            Amounts cover your 8 meals for the week. Checkmarks reset each Sunday; your added items stay.
+            Checkmarks reset on Sunday. Your extra items stay.
           </div>
         </div>
       )}
@@ -858,14 +891,15 @@ function ShoppingList({ shopping, setShopping }) {
   );
 }
 
-function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
+function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime,plan,plans,savePlan,budget,saveBudget }) {
   const now = getCurrentMinutes();
   const [showWeek, setShowWeek] = useState(false);
   const checked = shopping.checked || {};
 
   const dayName = getDayName();
-  const fasting = !isEatingDay();
-  // Rotation index for eating days: Mon=0, Tue=1, Wed=2, Thu=3 (each dish shows once).
+  const fasting=!plan.meals.length;
+  const times=adjusted(plan,overtime);
+
   const rot = (new Date().getDay() + 6) % 7;
 
   // Which dishes for a meal are makeable from what's been checked off as bought.
@@ -877,7 +911,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
       const avail = availableFor(meal);
       return avail.length ? avail[dayRot % avail.length].dish : null;
     }
-    return meal.suggestions[dayRot % meal.suggestions.length].dish;
+    return meal.suggestions[plans[(dayRot+1)%7].meals[MEALS.indexOf(meal)]].dish;
   };
 
   // In groceries mode, how many slots today actually have something makeable.
@@ -886,13 +920,14 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <ShoppingList shopping={shopping} setShopping={setShopping} />
+      <MealPlan plans={plans} save={savePlan} meals={MEALS}/>
+      <ShoppingList {...{shopping,setShopping,plans,budget,saveBudget}}/>
 
       {/* Mode toggle — only relevant on eating days */}
       {!fasting && (
         <div style={{ display: "flex", gap: 4, padding: 4, borderRadius: 12, background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)" }}>
           {[
-            { id: "standard", label: "Standard Rotation" },
+            { id: "standard", label: "My plan" },
             { id: "groceries", label: "From My Groceries" },
           ].map(m => {
             const active = mealMode === m.id;
@@ -917,9 +952,9 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
           <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
             <IconTile name="moon" color="#a78bfa" bg="rgba(139,92,246,0.14)" size={52} />
           </div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: "#fff", marginBottom: 6 }}>Fasting Day</div>
+          <div style={{ fontSize: 20, fontWeight: 800, color: "#fff", marginBottom: 6 }}>No meals scheduled</div>
           <div style={{ fontSize: 13.5, color: "#bbc3d1", lineHeight: 1.6, maxWidth: 320, margin: "0 auto" }}>
-            No meals today — stay hydrated, keep your electrolytes up, and let the body reset. Next meal is <strong style={{ color: "#a78bfa" }}>Monday, 11:00 AM</strong>.
+            Open Plan weekly meals to add meals for {dayName}.
           </div>
         </div>
       ) : (
@@ -930,7 +965,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
               <div>
                 <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>{dayName}'s Meals</div>
                 <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>
-                  {mealMode === "groceries" ? "Built from what you bought" : "Two meals · 11 AM & "+shifted("5:00 PM",overtime)}
+                  {mealMode === "groceries" ? "Built from what you bought" : times.slice(7).map(display).join(" · ")}
                 </div>
               </div>
             </div>
@@ -950,10 +985,10 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
           )}
 
           {MEALS.map((meal, i) => {
-            const time=shifted(meal.time,overtime);
+            const time=display(times[7+i]);
             const mealMin = timeToMinutes(time);
             const isPast = mealMin < now;
-            const isNext = !isPast && (i === 0 || timeToMinutes(MEALS[i-1].time) < now);
+            const isNext = !isPast && (i === 0 || times[7] < now);
             const dish = dishForDay(meal, rot);
             return (
               <div key={i} style={{
@@ -983,6 +1018,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
                     borderLeft: "3px solid var(--red)",
                   }}>
                     {dish}
+                    <DishGuide meal={meal} choice={meal.suggestions.findIndex(s=>s.dish===dish)}/>
                   </div>
                 ) : (
                   <div style={{
@@ -1018,7 +1054,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
           <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 14 }}>
             {["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"].map((dName, dIdx) => {
               const isToday = dName === dayName;
-              const dayIsFasting = dIdx >= 4; // Fri, Sat, Sun
+              const weekday=plans[(dIdx+1)%7], dayIsFasting=!weekday.meals.length;
               return (
                 <div key={dIdx}>
                   <div style={{
@@ -1028,18 +1064,18 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
                   }}>
                     {dName}{isToday ? " · Today" : ""}
                     {dayIsFasting && (
-                      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1, padding: "1px 7px", borderRadius: 20, background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>Fasting</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1, padding: "1px 7px", borderRadius: 20, background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>Unplanned</span>
                     )}
                   </div>
                   {dayIsFasting ? (
-                    <div style={{ fontSize: 12.5, color: "#bbc3d1", fontStyle: "italic", paddingLeft: 2 }}>No meals — fasting</div>
+                    <div style={{ fontSize: 12.5, color: "#bbc3d1", fontStyle: "italic", paddingLeft: 2 }}>No meals scheduled</div>
                   ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     {MEALS.map((meal, mIdx) => {
                       const d = dishForDay(meal, dIdx);
                       return (
                         <div key={mIdx} style={{ display: "flex", gap: 8, fontSize: 12.5 }}>
-                          <span style={{ color: "#bbc3d1", width: 62, flexShrink: 0 }}>{shifted(meal.time,isToday?overtime:0).replace(":00","")}</span>
+                          <span style={{ color: "#bbc3d1", width: 62, flexShrink: 0 }}>{display(adjusted(weekday,isToday?overtime:0)[7+mIdx]).replace(":00","")}</span>
                           <span style={{ color: d ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.25)" }}>{d || "—"}</span>
                         </div>
                       );
@@ -1058,22 +1094,25 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
 
 // ─── TAB: SCHEDULE ──────────────────────────────────────────────────────────
 
-function ScheduleTab({ overtime, setOvertime }) {
-  const fasting=!isEatingDay();
-  const off=[0,6].includes(new Date().getDay());
-  const adjustedSchedule=getSchedule(new Date(),overtime);
+function ScheduleTab({ overtime, setOvertime, plan, plans, savePlan }) {
+  const fasting=!plan.meals.length;
+  const off=!plan.work;
+  const adjustedSchedule=getSchedule(plan,overtime);
+
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <EditRoutine plans={plans} save={savePlan}/>
       {off ? <div style={styles.card}>Day off · No shift scheduled</div> : <div style={styles.card}>
         <h2>Overtime today</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "center" }}>
-          <button aria-label="Decrease overtime" onClick={() => setOvertime(Math.max(0, overtime - 0.5))} style={{ ...styles.smallBtn, width: 44, height: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+          <button disabled={overtime<=0} aria-label="Decrease overtime" onClick={() => setOvertime(Math.max(0, overtime - 0.5))} style={{ ...styles.smallBtn, width: 44, height: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
             <Icon name="minus" size={14} stroke={2.5} />
           </button>
           <span style={{ fontSize: 20, fontWeight: 800, color: overtime > 0 ? "#f59e0b" : "#fff", minWidth: 60, textAlign: "center" }}>
             {overtime > 0 ? `+${overtime}h` : "None"}
           </span>
-          <button aria-label="Increase overtime" onClick={() => setOvertime(Math.min(4, overtime + 0.5))} style={{ ...styles.smallBtn, width: 44, height: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+          <button disabled={overtime>=4||!fits(plan,overtime+.5)} aria-label="Increase overtime" onClick={() => setOvertime(Math.min(4, overtime + 0.5))} style={{ ...styles.smallBtn, width: 44, height: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
             <Icon name="plus" size={14} stroke={2.5} />
           </button>
         </div>
@@ -1089,7 +1128,7 @@ function ScheduleTab({ overtime, setOvertime }) {
           <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>Full Day Schedule</div>
           {fasting && (
             <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", padding: "3px 9px", borderRadius: 20, background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>
-              Fasting Day
+              No meals
             </span>
           )}
         </div>
@@ -1115,13 +1154,13 @@ function ScheduleTab({ overtime, setOvertime }) {
           Evening routine
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {[
-            { time: "6:15 PM", label: "Prep tomorrow — clothes, lunch, bag", icon: "clipboard" },
-            { time: "6:45 PM", label: "Lights down — phone off — wind down", icon: "moon" },
-            { time: "7:00 PM", label: "Sleep target — lights out", icon: "bed" },
-          ].map((item, i) => (
+          {adjustedSchedule.filter(x=>["Prep Tomorrow","Wind Down","Sleep Target"].includes(x.label)).map((item,i)=>(
+
+
+
+
             <div key={i} style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              <span style={{ fontSize: 12, color: "#818cf8", fontWeight: 600, minWidth: 76, fontVariantNumeric: "tabular-nums" }}>{shifted(item.time,overtime)}</span>
+              <span style={{ fontSize: 12, color: "#818cf8", fontWeight: 600, minWidth: 76, fontVariantNumeric: "tabular-nums" }}>{item.time}</span>
               <Icon name={item.icon} size={14} color="rgba(129,140,248,0.7)" />
               <span style={{ fontSize: 13, color: "rgba(255,255,255,0.6)" }}>{item.label}</span>
             </div>
@@ -1134,7 +1173,7 @@ function ScheduleTab({ overtime, setOvertime }) {
 
 // ─── TAB: PROGRESS ──────────────────────────────────────────────────────────
 
-function ProgressTab({ habits, workoutLog, bodyWeight, best }) {
+function ProgressTab({ habits, workoutLog, bodyWeight, best,list }) {
   const last30 = Array.from({ length: 30 }).map((_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (29 - i));
@@ -1152,10 +1191,10 @@ function ProgressTab({ habits, workoutLog, bodyWeight, best }) {
   const firstDay = Object.keys(habits).sort()[0] || getDateKey();
   const habitScores = last30.filter(k=>k>=firstDay).map(k => {
     const dayH = habits[k] || {};
-    return HABITS.filter(h => dayH[h.id]).length;
+    return list(k).filter(h => dayH[h.id]).length/list(k).length;
   });
   const avgHabitScore = habitScores.reduce((a,b) => a+b, 0) / Math.max(1,habitScores.length);
-  const totalHabitPct = Math.round((avgHabitScore / HABITS.length) * 100);
+  const totalHabitPct = Math.round(avgHabitScore * 100);
 
   const validWeights = last30.filter(k => bodyWeight[k]).map(k => bodyWeight[k]);
   const avgWeight = validWeights.length ? Math.round(validWeights.reduce((a,b) => a+b,0) / validWeights.length * 10) / 10 : "—";
@@ -1199,8 +1238,8 @@ function ProgressTab({ habits, workoutLog, bodyWeight, best }) {
             dd.setDate(d.getDate() - offset);
             const key = getDateKey(dd);
             const dayH = habits[key] || {};
-            const score = HABITS.filter(h => dayH[h.id]).length;
-            const pct = (score / HABITS.length) * 100;
+            const score = list(key).filter(h => dayH[h.id]).length;
+            const pct = (score / list(key).length) * 100;
             return (
               <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
                 <span style={{ fontSize: 12, color: "#bbc3d1" }}>{Math.round(pct)}%</span>
@@ -1221,8 +1260,8 @@ function ProgressTab({ habits, workoutLog, bodyWeight, best }) {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
           {last28.map(({ date, key }, i) => {
             const dayH = habits[key] || {};
-            const score = HABITS.filter(h => dayH[h.id]).length;
-            const pct = score / HABITS.length;
+            const score = list(key).filter(h => dayH[h.id]).length;
+            const pct = score / list(key).length;
             const bg = pct === 1 ? "#4ade80" : pct >= 0.75 ? "#22c55e" : pct >= 0.5 ? "#f59e0b" : pct > 0 ? "var(--deep-red)" : "rgba(255,255,255,0.04)";
             return (
               <div key={i} style={{
@@ -1243,7 +1282,7 @@ function ProgressTab({ habits, workoutLog, bodyWeight, best }) {
 
 // ─── TAB: RESET ─────────────────────────────────────────────────────────────
 
-function ResetTab({ sundayChecklist, setSundayChecklist, setOvertime, habits, setHabits, todayKey }) {
+function ResetTab({ sundayChecklist, setSundayChecklist, setOvertime, habits, setHabits, todayKey,rows:HABITS }) {
   const toggle = (id) => {
     setSundayChecklist(prev => {
       const updated = { ...prev, [id]: !prev[id] };
@@ -1304,8 +1343,8 @@ function ResetTab({ sundayChecklist, setSundayChecklist, setOvertime, habits, se
             <Icon name="bolt" size={18} color="#f59e0b" />
             <span>Missed day recovery</span>
           </button>
-          {recovery && <><p>Pick up with these three habits. Checks also count on your Habits screen.</p>
-            {HABITS.filter(h=>['water','prep','bed'].includes(h.id)).map(h=>{
+          {recovery && <><p>Pick up with a short checklist. Checks also count on your Habits screen.</p>
+            {[...HABITS].sort((a,b)=>Number(['water','prep','bed'].includes(b.id))-Number(['water','prep','bed'].includes(a.id))).slice(0,3).map(h=>{
               const done=!!habits[todayKey]?.[h.id];
               return <button style={styles.actionBtn} key={h.id} aria-pressed={done}
                 onClick={()=>setHabits(prev=>({...prev,[todayKey]:{...prev[todayKey],[h.id]:!done}}))}>
@@ -1422,9 +1461,26 @@ export default function IronProtocol() {
   };
   const sundayChecklist=data.resets[week]||{};
   const setSundayChecklist=fn=>commit({...data,resets:{...data.resets,[week]:fn(sundayChecklist)}});
-  const overtime=data.overtime[todayKey]||0;
-  const setOvertime=h=>commit({...data,overtime:{...data.overtime,[todayKey]:h}});
-  const stats=useMemo(()=>streakStats(habits,HABITS.map(h=>h.id),todayKey),[habits,todayKey]);
+  const [end,start]=useState(0);
+  const plans=data.plans||defaults;
+  const day=new Date().getDay();
+  const plan=plans[day];
+  const savedHours=data.overtime[todayKey]||0;
+  const overtime=plan.work&&fits(plan,savedHours)?savedHours:0;
+  const setOvertime=h=>fits(plan,h)&&commit({...data,overtime:{...data.overtime,[todayKey]:h}});
+  const savePlan=(index,p)=>{
+    if(index===day&&!fits(p,overtime))return false;
+    return commit({...data,plans:plans.map((v,i)=>i===index?p:v),
+      overtime:index===day&&!p.work?{...data.overtime,[todayKey]:0}:data.overtime});
+  };
+  const list=d=>listAt(data.lists||{},d,HABITS);
+  const rows=list(todayKey);
+  const saveRows=next=>commit({...data,lists:{...data.lists,[todayKey]:next}});
+  const budget=data.budgets?.[week]||{};
+  const saveBudget=next=>commit({...data,budgets:{...data.budgets,[week]:next}});
+  const stats=useMemo(()=>streakStats(habits,[...new Set([...HABITS,...Object.values(data.lists||{}).flat()].map(h=>h.id))],todayKey),[habits,todayKey,data.lists]);
+
+
   const go=id=>{setTab(id);window.scrollTo(0,0)};
   const title=TABS.find(t=>t.id===tab).label;
   return <div className="app">
@@ -1436,14 +1492,14 @@ export default function IronProtocol() {
     {warning && <aside role="alert">{warning}</aside>}
     <main key={tab+todayKey}>
       {tab!=='home' && <h1>{title}<i/></h1>}
-      {tab==="home" && <HomeTab {...{habits,todayKey,overtime,go}}/>}
-      {tab==="habits" && <HabitsTab {...{habits,todayKey}} setHabits={update('habits')} streaks={stats.current}/>}
-      {tab==="fitness" && <FitnessTab {...{workoutLog,todayKey,bodyWeight}} setWorkoutLog={update('workoutLog')} setBodyWeight={update('bodyWeight')}/>}
-      {tab==="meals" && <MealsTab {...{shopping,setShopping,mealMode,overtime}} setMealMode={mode=>commit({...data,mealMode:mode})}/>}
-      {tab==="schedule" && <ScheduleTab {...{overtime,setOvertime}}/>}
-      {tab==="progress" && <ProgressTab {...{habits,workoutLog,bodyWeight}} best={stats.best}/>}
+      {tab==="home" && <HomeTab {...{plan,rows,habits,todayKey,overtime,go}}/>}
+      {tab==="habits" && <HabitsTab {...{rows,list,saveRows,habits,todayKey}} setHabits={update('habits')} streaks={stats.current}/>}
+      {tab==="fitness" && <FitnessTab {...{data,commit,end,start,workoutLog,todayKey,bodyWeight}} setWorkoutLog={update('workoutLog')} setBodyWeight={update('bodyWeight')}/>}
+      {tab==="meals" && <MealsTab {...{plan,plans,savePlan,budget,saveBudget,shopping,setShopping,mealMode,overtime}} setMealMode={mode=>commit({...data,mealMode:mode})}/>}
+      {tab==="schedule" && <ScheduleTab {...{plan,plans,savePlan,overtime,setOvertime}}/>}
+      {tab==="progress" && <ProgressTab {...{list,habits,workoutLog,bodyWeight}} best={stats.best}/>}
       {tab==="reset" && <>
-        <ResetTab {...{sundayChecklist,setSundayChecklist,setOvertime,go,habits,todayKey}} setHabits={update('habits')}/>
+        <ResetTab {...{rows,sundayChecklist,setSundayChecklist,setOvertime,go,habits,todayKey}} setHabits={update('habits')}/>
         {!initial.error && <Backup data={data} restore={v=>commit(v,true)}/>}
       </>}
     </main>
