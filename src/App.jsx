@@ -1533,7 +1533,7 @@ export default function IronProtocol() {
         background: "linear-gradient(180deg, rgba(220,38,38,0.04), transparent)",
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <img src="/lion-192.png" alt="" width={36} height={36} style={{ borderRadius: 8 }} />
+          <img src="/lion-bright-192.png" alt="" width={36} height={36} style={{ borderRadius: 8 }} />
           <div>
             <div style={{
               fontSize: 20, fontWeight: 900, letterSpacing: 3, textTransform: "uppercase",
