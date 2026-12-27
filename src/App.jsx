@@ -1533,12 +1533,7 @@ export default function IronProtocol() {
         background: "linear-gradient(180deg, rgba(220,38,38,0.04), transparent)",
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <div style={{
-            width: 36, height: 36, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center",
-            background: "linear-gradient(135deg, #dc2626, #991b1b)",
-          }}>
-            <Icon name="bolt" size={20} color="#fff" stroke={2.5} />
-          </div>
+          <img src="/lion-192.png" alt="" width={36} height={36} style={{ borderRadius: 8 }} />
           <div>
             <div style={{
               fontSize: 20, fontWeight: 900, letterSpacing: 3, textTransform: "uppercase",
