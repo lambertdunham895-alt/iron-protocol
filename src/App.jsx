@@ -1,3 +1,5 @@
+import {Command,Brief,questList} from './Command';
+import {adapt} from './adapt';
 import {Forge,ForgeLink,pictures} from './Forge';
 import {armor,equipped} from './forge';
 import {Strip,Profile,Insignia} from './Profile';
@@ -93,12 +95,12 @@ const SCHEDULE_MEALS = [
   { time: "5:00 PM", label: "Meal 2", icon: "utensils", category: "meal" },
 ];
 
-function getSchedule(plan,hours) {
-  const times=adjusted(plan,hours);
-  return [...BASE_SCHEDULE,...(plan.meals.length?SCHEDULE_MEALS:[])]
+function getSchedule(plan,{times,block}) {
+  const schedule= [...BASE_SCHEDULE,...(plan.meals.length?SCHEDULE_MEALS:[])]
     .map((item,i)=>({...item,time:display(times[i])}))
-    .filter(item=>plan.work||item.category!=='work')
-    .sort((a,b)=>timeToMinutes(a.time)-timeToMinutes(b.time));
+    .filter(item=>plan.work||item.category!=='work');
+  if(block)schedule.push({icon:'calendar',label:block.name+' · until '+display(block.to),time:display(block.from),category:'event'});
+  return schedule.sort((a,b)=>timeToMinutes(a.time)-timeToMinutes(b.time));
 }
 
 
@@ -356,10 +358,10 @@ const IconTile = ({ name, color = "rgba(255,255,255,0.7)", bg = "rgba(255,255,25
 
 // ─── TAB: HOME ──────────────────────────────────────────────────────────────
 
-function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS,p}) {
+function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS,p,quests,dayPlan,data}) {
   const now=getCurrentMinutes();
   const quote=QUOTES[Math.floor(new Date(todayKey+'T12:00:00Z').getTime()/86400000)%QUOTES.length];
-  const SCHEDULE=getSchedule(plan,overtime);
+  const SCHEDULE=getSchedule(plan,dayPlan);
   const todayHabits = habits[todayKey] || {};
   const habitsDone = HABITS.filter(h => todayHabits[h.id]).length;
   const habitPct = Math.round((habitsDone / HABITS.length) * 100);
@@ -379,14 +381,15 @@ function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS,p}) {
         <button onClick={()=>go("habits")}><strong>{habitsDone} / {HABITS.length}</strong> habits done <span>→</span></button>
         <div className="meter"><div style={{width:habitPct+'%'}}/></div>
       </section>
-      <Strip p={p} open={()=>go('profile')}/>
-      <ForgeLink p={p} go={go}/>
+      <Brief {...{data,now,quests,p,dayPlan,todayKey,go}}/>
       <button className="next" onClick={()=>go('schedule')}>
         <Icon name={nextItem?.icon||'moon'} size={24}/>
         <div><small>{nextItem?'Next up · '+nextItem.time:'Schedule'}</small>
         <strong>{nextItem?.label||'Day complete'}</strong></div>
         <b>{nextItem?'In '+formatCountdown(countdown):'View →'}</b>
       </button>
+      <Strip p={p} open={()=>go('profile')}/>
+      <ForgeLink p={p} go={go}/>
       <div style={styles.card}>
         <div className="line"><h2>Timeline</h2><span>{Math.max(0,dayProgress)}% elapsed</span></div>
         <div style={styles.progressTrack}><div style={{...styles.progressFill,width:Math.max(0,dayProgress)+'%'}}/></div>
@@ -897,14 +900,14 @@ function ShoppingList({ shopping, setShopping, plans,budget,saveBudget }) {
   );
 }
 
-function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime,plan,plans,savePlan,budget,saveBudget }) {
+function MealsTab({ shopping, setShopping, mealMode, setMealMode, dayPlan,plan,plans,savePlan,budget,saveBudget }) {
   const now = getCurrentMinutes();
   const [showWeek, setShowWeek] = useState(false);
   const checked = shopping.checked || {};
 
   const dayName = getDayName();
   const fasting=!plan.meals.length;
-  const times=adjusted(plan,overtime);
+  const times=dayPlan.times;
 
   const rot = (new Date().getDay() + 6) % 7;
 
@@ -1081,7 +1084,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime,plan,
                       const d = dishForDay(meal, dIdx);
                       return (
                         <div key={mIdx} style={{ display: "flex", gap: 8, fontSize: 12.5 }}>
-                          <span style={{ color: "#bbc3d1", width: 62, flexShrink: 0 }}>{display(adjusted(weekday,isToday?overtime:0)[7+mIdx]).replace(":00","")}</span>
+                          <span style={{ color: "#bbc3d1", width: 62, flexShrink: 0 }}>{display((isToday?times:weekday.times)[7+mIdx]).replace(":00","")}</span>
                           <span style={{ color: d ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.25)" }}>{d || "—"}</span>
                         </div>
                       );
@@ -1100,14 +1103,17 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime,plan,
 
 // ─── TAB: SCHEDULE ──────────────────────────────────────────────────────────
 
-function ScheduleTab({ overtime, setOvertime, plan, plans, savePlan }) {
+function ScheduleTab({ dayPlan,go,overtime, setOvertime, plan, plans, savePlan }) {
   const fasting=!plan.meals.length;
   const off=!plan.work;
-  const adjustedSchedule=getSchedule(plan,overtime);
+  const adjustedSchedule=getSchedule(plan,dayPlan);
 
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <button className="brief plan-link" onClick={()=>go('command')}><small>Command Center ›</small>
+       <strong>{dayPlan.block?.name||'Adjust today’s plan'}</strong>
+       <span>{dayPlan.anchor?'Bedtime locked · '+display(plan.times[6]):'Reserve time or protect bedtime'}</span></button>
       <EditRoutine plans={plans} save={savePlan}/>
       {off ? <div style={styles.card}>Day off · No shift scheduled</div> : <div style={styles.card}>
         <h2>Overtime today</h2>
@@ -1124,7 +1130,7 @@ function ScheduleTab({ overtime, setOvertime, plan, plans, savePlan }) {
         </div>
         {overtime > 0 && (
           <div style={{ textAlign: "center", fontSize: 12, color: "#f59e0b", marginTop: 8 }}>
-            Schedule shifted by {overtime} hour{overtime !== 1 ? "s" : ""}
+            Work extended by {overtime} hour{overtime !== 1 ? "s" : ""}
           </div>
         )}
       </div>}
@@ -1481,9 +1487,17 @@ export default function IronProtocol() {
   const plan=plans[day];
   const savedHours=data.overtime[todayKey]||0;
   const overtime=plan.work&&fits(plan,savedHours)?savedHours:0;
-  const setOvertime=h=>fits(plan,h)&&commit({...data,overtime:{...data.overtime,[todayKey]:h}});
+  const override=data.overrides?.[todayKey];
+  const dayPlan=adapt(plan,overtime,override);
+  function setOvertime(h){
+    const test=adapt(plan,h,override);
+    if(test.error){warn(test.error+' Open Command Center to adjust.');return false}
+    return fits(plan,h)&&commit({...data,overtime:{...data.overtime,[todayKey]:h}});
+  }
   const savePlan=(index,p)=>{
-    if(index===day&&!fits(p,overtime))return false;
+    if(index===day&&(!fits(p,overtime)||adapt(p,p.work?overtime:0,override).error)){
+      warn('This routine conflicts with today’s adjustments. Review Command Center first.');return false;
+    }
     return commit({...data,plans:plans.map((v,i)=>i===index?p:v),
       overtime:index===day&&!p.work?{...data.overtime,[todayKey]:0}:data.overtime});
   };
@@ -1498,6 +1512,8 @@ export default function IronProtocol() {
   const go=id=>{setTab(id);window.scrollTo(0,0)};
   const title=TABS.find(t=>t.id===tab)?.label;
   const p=useMemo(()=>progression(data,todayKey,list,WORKOUTS,SUNDAY_RESET.map(r=>r.id),stats.best),[data,todayKey,stats.best]);
+  const now=getCurrentMinutes();
+  const quests=questList(data,todayKey,rows,p,now,dayPlan,WORKOUTS);
   const [notice,announce]=useState(null);
   useEffect(()=>{
     if(!notice)return;
@@ -1514,15 +1530,16 @@ export default function IronProtocol() {
     {warning && <aside role="alert">{warning}</aside>}
     {notice && <div key={notice.text} className={notice.promotion?'notice promotion':'notice'} role="status">{notice.promotion?<Insignia index={notice.index}/>:<Icon name="shield" color="var(--red)"/>}{notice.text}</div>}
     <main key={tab+todayKey}>
+      {tab==='command' && <Command {...{quests,dayPlan,p,now,plan,overtime,todayKey,data,commit,go}}/>}
       {tab==='forge' && <Forge {...{p,data,commit,go}} today={todayKey}/>}
       {tab==='profile' && <Profile {...{p,data,commit,go,Icon}} today={todayKey}/>}
       {tab==='progress' && <Strip p={p} open={()=>go('profile')}/>}
       {title && tab!=='home' && <h1>{title}<i/></h1>}
-      {tab==="home" && <HomeTab {...{p,plan,rows,habits,todayKey,overtime,go}}/>}
+      {tab==="home" && <HomeTab {...{data,quests,dayPlan,p,plan,rows,habits,todayKey,overtime,go}}/>}
       {tab==="habits" && <HabitsTab {...{rows,list,saveRows,habits,todayKey}} setHabits={update('habits')} streaks={stats.current}/>}
       {tab==="fitness" && <FitnessTab {...{data,commit,end,start,workoutLog,todayKey,bodyWeight}} setWorkoutLog={update('workoutLog')} setBodyWeight={update('bodyWeight')}/>}
-      {tab==="meals" && <MealsTab {...{plan,plans,savePlan,budget,saveBudget,shopping,setShopping,mealMode,overtime}} setMealMode={mode=>commit({...data,mealMode:mode})}/>}
-      {tab==="schedule" && <ScheduleTab {...{plan,plans,savePlan,overtime,setOvertime}}/>}
+      {tab==="meals" && <MealsTab {...{dayPlan,plan,plans,savePlan,budget,saveBudget,shopping,setShopping,mealMode,overtime}} setMealMode={mode=>commit({...data,mealMode:mode})}/>}
+      {tab==="schedule" && <ScheduleTab {...{dayPlan,go,plan,plans,savePlan,overtime,setOvertime}}/>}
       {tab==="progress" && <ProgressTab {...{list,habits,workoutLog,bodyWeight}} best={stats.best}/>}
       {tab==="reset" && <>
         <ResetTab {...{rows,sundayChecklist,setSundayChecklist,setOvertime,go,habits,todayKey}} setHabits={update('habits')}/>
@@ -1530,7 +1547,7 @@ export default function IronProtocol() {
       </>}
     </main>
     <nav aria-label="Sections">{TABS.map(t=>
-      <button key={t.id} aria-current={(['profile','forge'].includes(tab)?'home':tab)===t.id?'page':undefined} onClick={()=>go(t.id)}>
+      <button key={t.id} aria-current={(['profile','forge','command'].includes(tab)?'home':tab)===t.id?'page':undefined} onClick={()=>go(t.id)}>
         <Icon name={t.icon} size={21}/>{t.label}
       </button>)}</nav>
   </div>

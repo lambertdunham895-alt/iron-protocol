@@ -1,3 +1,4 @@
+import {validOverride} from './adapt.js';
 import {validPlan,validList} from './plans.js';
 export function dateKey(d = new Date()) {
   const pad = n => String(n).padStart(2, "0");
@@ -44,6 +45,8 @@ function validCampaigns(rows){
 }
 export function validate(v) {
   if (!map(v) || v.version!==2 ||
+      (v.overrides!==undefined&&!dates(v.overrides,validOverride)) ||
+      (v.reports!==undefined&&!dates(v.reports,r=>map(r)&&['win','lesson','priority'].every(k=>typeof r[k]==='string'&&r[k].length<=160))) ||
       (v.armor!=null&&(!Number.isInteger(v.armor)||v.armor<0||v.armor>5)) ||
       (v.campaigns!==undefined&&!validCampaigns(v.campaigns)) ||
       (v.callsign!==undefined&&(typeof v.callsign!=='string'||!v.callsign.trim()||v.callsign.length>22)) ||
