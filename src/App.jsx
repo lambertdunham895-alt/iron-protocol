@@ -1,4 +1,7 @@
-import { useState, useEffect, useMemo } from "react";
+import {dateKey as getDateKey, weekOf, streakStats, key, previous, readRecords, blank, validate} from './records';
+import Backup from './Backup';
+import './theme.css';
+import { useRef, useEffect, useState, useMemo } from "react";
 
 // ─── ICON SYSTEM ────────────────────────────────────────────────────────────
 // Clean, minimal stroke-based SVG icons for a sleek high-performance feel.
@@ -85,11 +88,19 @@ const SCHEDULE_MEALS = [
 ];
 
 // Build the full timeline for a given day, sorted by time.
-const getSchedule = (d = new Date()) => {
-  const items = isEatingDay(d) ? [...BASE_SCHEDULE, ...SCHEDULE_MEALS] : [...BASE_SCHEDULE];
-  return items.slice().sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
-};
-
+function shifted(time, hours) {
+  const min = timeToMinutes(time);
+  if (!hours || min<900) return time;
+  const end=min+hours*60;
+  return (Math.floor(end/60)%12||12)+':'+String(end%60).padStart(2,'0')+' PM';
+}
+function getSchedule(d, hours) {
+  const off = [0,6].includes(d.getDay());
+  return [...BASE_SCHEDULE,...(isEatingDay(d)?SCHEDULE_MEALS:[])]
+    .filter(item=>!off || item.category!=='work')
+    .map(item=>({...item,time:shifted(item.time,off?0:hours)}))
+    .sort((a,b)=>timeToMinutes(a.time)-timeToMinutes(b.time));
+}
 
 const HABITS = [
   { id: "wake", label: "Wake on time", icon: "sun" },
@@ -251,17 +262,7 @@ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 // ─── HELPERS ────────────────────────────────────────────────────────────────
 
-const getDateKey = (d = new Date()) => d.toISOString().split("T")[0];
 const getDayName = (d = new Date()) => ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][d.getDay()];
-
-// Returns the date-key of the Sunday that starts the current week.
-// Used to detect when a new week begins so the shopping list can auto-reset.
-const getWeekKey = () => {
-  const now = new Date();
-  const sunday = new Date(now);
-  sunday.setDate(now.getDate() - now.getDay());
-  return getDateKey(sunday);
-};
 
 const getWeekDates = () => {
   const now = new Date();
@@ -299,20 +300,9 @@ const formatCountdown = (mins) => {
   return `${h}h ${m}m`;
 };
 
-const loadData = (key, fallback) => {
-  try {
-    const stored = localStorage.getItem(`iron_${key}`);
-    return stored ? JSON.parse(stored) : fallback;
-  } catch { return fallback; }
-};
-
-const saveData = (key, value) => {
-  try { localStorage.setItem(`iron_${key}`, JSON.stringify(value)); } catch {}
-};
-
 // ─── SUB-COMPONENTS ─────────────────────────────────────────────────────────
 
-const ProgressRing = ({ pct, size = 60, stroke = 5, color = "#dc2626" }) => {
+const ProgressRing = ({ pct, size = 60, stroke = 5, color = "#ff4656" }) => {
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
   const offset = circ - (pct / 100) * circ;
@@ -347,17 +337,10 @@ const IconTile = ({ name, color = "rgba(255,255,255,0.7)", bg = "rgba(255,255,25
 
 // ─── TAB: HOME ──────────────────────────────────────────────────────────────
 
-function HomeTab({ habits, todayKey }) {
-  const [now, setNow] = useState(getCurrentMinutes());
-  useEffect(() => {
-    const t = setInterval(() => setNow(getCurrentMinutes()), 30000);
-    return () => clearInterval(t);
-  }, []);
-
-  const quote = useMemo(() => QUOTES[Math.floor(Math.random() * QUOTES.length)], [todayKey]);
-  const dayName = getDayName();
-  const fasting = !isEatingDay();
-  const SCHEDULE = useMemo(() => getSchedule(new Date()), [todayKey]);
+function HomeTab({habits,todayKey,overtime,go}) {
+  const now=getCurrentMinutes();
+  const quote=QUOTES[Math.floor(new Date(todayKey+'T12:00:00Z').getTime()/86400000)%QUOTES.length];
+  const SCHEDULE=getSchedule(new Date(),overtime);
   const todayHabits = habits[todayKey] || {};
   const habitsDone = HABITS.filter(h => todayHabits[h.id]).length;
   const habitPct = Math.round((habitsDone / HABITS.length) * 100);
@@ -366,62 +349,27 @@ function HomeTab({ habits, todayKey }) {
   const nextItem = nextIdx >= 0 ? SCHEDULE[nextIdx] : null;
   const countdown = nextItem ? timeToMinutes(nextItem.time) - now : 0;
 
-  const currentIdx = nextIdx > 0 ? nextIdx - 1 : SCHEDULE.length - 1;
+  const currentIdx = nextIdx >= 0 ? nextIdx - 1 : SCHEDULE.length - 1;
   const dayProgress = Math.min(100, Math.round(((now - timeToMinutes(SCHEDULE[0].time)) / (timeToMinutes(SCHEDULE[SCHEDULE.length - 1].time) - timeToMinutes(SCHEDULE[0].time))) * 100));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div style={styles.quoteBanner}>
-        <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 3, color: "rgba(255,255,255,0.4)", marginBottom: 8 }}>Daily Protocol</div>
-        <div style={{ fontSize: 18, fontWeight: 700, fontStyle: "italic", color: "#fff", lineHeight: 1.4 }}>"{quote}"</div>
-      </div>
-
+      <section className="hero">
+        <small>{getDayName()} · {[0,6].includes(new Date().getDay())?'Day off':'Workday'}</small>
+        <h1>Daily<br/>Protocol<i/></h1>
+        <button onClick={()=>go("habits")}><strong>{habitsDone} / {HABITS.length}</strong> habits done <span>→</span></button>
+        <div className="meter"><div style={{width:habitPct+'%'}}/></div>
+      </section>
+      <button className="next" onClick={()=>go('schedule')}>
+        <Icon name={nextItem?.icon||'moon'} size={24}/>
+        <div><small>{nextItem?'Next up · '+nextItem.time:'Schedule'}</small>
+        <strong>{nextItem?.label||'Day complete'}</strong></div>
+        <b>{nextItem?'In '+formatCountdown(countdown):'View →'}</b>
+      </button>
       <div style={styles.card}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <div>
-            <div style={{ fontSize: 22, fontWeight: 800, color: "#fff" }}>{dayName}</div>
-            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.4)", marginTop: 2, display: "flex", alignItems: "center", gap: 8 }}>
-              {new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
-              {fasting && (
-                <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", padding: "2px 8px", borderRadius: 20, background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>
-                  Fasting
-                </span>
-              )}
-            </div>
-          </div>
-          <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <ProgressRing pct={habitPct} size={64} stroke={5} />
-            <span style={{ position: "absolute", fontSize: 14, fontWeight: 800, color: "#fff" }}>{habitPct}%</span>
-          </div>
-        </div>
-
-        <div style={{ marginBottom: 12 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "rgba(255,255,255,0.4)", marginBottom: 4 }}>
-            <span>Day Progress</span>
-            <span>{Math.max(0, dayProgress)}%</span>
-          </div>
-          <div style={styles.progressTrack}>
-            <div style={{ ...styles.progressFill, width: `${Math.max(0, dayProgress)}%` }} />
-          </div>
-        </div>
-
-        {nextItem && (
-          <div style={styles.nextUp}>
-            <div style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: 2, color: "#dc2626", marginBottom: 6 }}>Next Up</div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 16, fontWeight: 700, color: "#fff" }}>
-                <Icon name={nextItem.icon} size={18} color="#dc2626" />
-                {nextItem.label}
-              </span>
-              <span style={{ fontSize: 14, fontWeight: 600, color: "#dc2626", fontVariantNumeric: "tabular-nums" }}>in {formatCountdown(countdown)}</span>
-            </div>
-          </div>
-        )}
-      </div>
-
-      <div style={styles.card}>
-        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)", marginBottom: 16 }}>Today's Protocol</div>
-        <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
+        <div className="line"><h2>Timeline</h2><span>{Math.max(0,dayProgress)}% elapsed</span></div>
+        <div style={styles.progressTrack}><div style={{...styles.progressFill,width:Math.max(0,dayProgress)+'%'}}/></div>
+        <div style={{marginTop:20}}>
           {SCHEDULE.map((item, i) => {
             const itemMin = timeToMinutes(item.time);
             const isPast = itemMin <= now;
@@ -431,20 +379,20 @@ function HomeTab({ habits, todayKey }) {
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 20 }}>
                   <div style={{
                     width: 10, height: 10, borderRadius: "50%", flexShrink: 0,
-                    background: isCurrent ? "#dc2626" : isPast ? "#4ade80" : "rgba(255,255,255,0.15)",
+                    background: isCurrent ? "#ff4656" : isPast ? "#4ade80" : "rgba(255,255,255,0.15)",
                     boxShadow: isCurrent ? "0 0 10px rgba(220,38,38,0.6)" : "none",
                   }} />
                   {i < SCHEDULE.length - 1 && (
                     <div style={{ width: 2, flex: 1, background: isPast ? "rgba(74,222,128,0.3)" : "rgba(255,255,255,0.07)" }} />
                   )}
                 </div>
-                <div style={{ flex: 1, paddingBottom: 16, opacity: isPast && !isCurrent ? 0.4 : 1 }}>
+                <div style={{ flex: 1, paddingBottom: 16, opacity: isPast && !isCurrent ? 0.82 : 1 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                     <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 14, fontWeight: isCurrent ? 700 : 500, color: isCurrent ? "#fff" : "rgba(255,255,255,0.7)" }}>
-                      <Icon name={item.icon} size={15} color={isCurrent ? "#dc2626" : "rgba(255,255,255,0.45)"} />
+                      <Icon name={item.icon} size={15} color={isCurrent ? "#ff4656" : "rgba(255,255,255,0.45)"} />
                       {item.label}
                     </span>
-                    <span style={{ fontSize: 12, color: "rgba(255,255,255,0.3)", fontVariantNumeric: "tabular-nums" }}>{item.time}</span>
+                    <span style={{ fontSize: 12, color: "#bbc3d1", fontVariantNumeric: "tabular-nums" }}>{item.time}</span>
                   </div>
                 </div>
               </div>
@@ -452,6 +400,7 @@ function HomeTab({ habits, todayKey }) {
           })}
         </div>
       </div>
+      <blockquote>“{quote}”</blockquote>
     </div>
   );
 }
@@ -467,17 +416,18 @@ function HabitsTab({ habits, setHabits, todayKey, streaks }) {
   const toggle = (id) => {
     setHabits(prev => {
       const updated = { ...prev, [todayKey]: { ...(prev[todayKey] || {}), [id]: !(prev[todayKey] || {})[id] } };
-      saveData("habits", updated);
       return updated;
     });
   };
 
-  const weekScore = weekDates.reduce((acc, d) => {
+  const start=Object.keys(habits).sort()[0] || todayKey;
+  const elapsed=weekDates.filter(d=>getDateKey(d)<=todayKey && getDateKey(d)>=start);
+  const weekScore = elapsed.reduce((acc, d) => {
     const key = getDateKey(d);
     const dayHabits = habits[key] || {};
     return acc + HABITS.filter(h => dayHabits[h.id]).length;
   }, 0);
-  const maxWeekScore = 7 * HABITS.length;
+  const maxWeekScore = Math.max(1,elapsed.length) * HABITS.length;
   const weekPct = Math.round((weekScore / maxWeekScore) * 100);
 
   return (
@@ -488,19 +438,19 @@ function HabitsTab({ habits, setHabits, todayKey, streaks }) {
             <ProgressRing pct={pct} size={80} stroke={6} />
             <span style={{ position: "absolute", fontSize: 20, fontWeight: 800, color: "#fff" }}>{done}/{HABITS.length}</span>
           </div>
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", marginTop: 8, textTransform: "uppercase", letterSpacing: 1 }}>Today</div>
+          <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 8, textTransform: "uppercase", letterSpacing: 1 }}>Today</div>
         </div>
         <div style={{ ...styles.card, flex: 1, display: "flex", flexDirection: "column", alignItems: "center", padding: 16 }}>
           <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <ProgressRing pct={weekPct} size={80} stroke={6} color="#3b82f6" />
             <span style={{ position: "absolute", fontSize: 20, fontWeight: 800, color: "#fff" }}>{weekPct}%</span>
           </div>
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", marginTop: 8, textTransform: "uppercase", letterSpacing: 1 }}>Week Score</div>
+          <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 8, textTransform: "uppercase", letterSpacing: 1 }}>Week Score</div>
         </div>
       </div>
 
       <div style={styles.card}>
-        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)", marginBottom: 12 }}>This Week</div>
+        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1", marginBottom: 12 }}>This Week</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4, textAlign: "center" }}>
           {weekDates.map((d, i) => {
             const key = getDateKey(d);
@@ -514,7 +464,7 @@ function HabitsTab({ habits, setHabits, todayKey, streaks }) {
                 background: isToday ? "rgba(220,38,38,0.15)" : "transparent",
                 border: isToday ? "1px solid rgba(220,38,38,0.3)" : "1px solid transparent",
               }}>
-                <div style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", marginBottom: 4 }}>{DAYS[i]}</div>
+                <div style={{ fontSize: 12, color: "#bbc3d1", marginBottom: 4 }}>{DAYS[i]}</div>
                 <div style={{ display: "flex", justifyContent: "center", height: 18, alignItems: "center" }}>
                   {dayPct === 100 ? (
                     <Icon name="check" size={16} color="#4ade80" stroke={2.5} />
@@ -531,13 +481,13 @@ function HabitsTab({ habits, setHabits, todayKey, streaks }) {
       </div>
 
       <div style={styles.card}>
-        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)", marginBottom: 16 }}>Daily Habits</div>
+        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1", marginBottom: 16 }}>Daily Habits</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
           {HABITS.map(h => {
             const checked = !!todayHabits[h.id];
             const streak = streaks[h.id] || 0;
             return (
-              <button key={h.id} onClick={() => toggle(h.id)} style={{
+              <button key={h.id} aria-pressed={checked} onClick={() => toggle(h.id)} style={{
                 display: "flex", alignItems: "center", gap: 12,
                 padding: "10px 12px", borderRadius: 10,
                 background: checked ? "rgba(74,222,128,0.08)" : "rgba(255,255,255,0.03)",
@@ -582,17 +532,16 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
       sets[setIdx] = !sets[setIdx];
       dayLog[exKey] = sets;
       const updated = { ...prev, [todayKey]: dayLog };
-      saveData("workoutLog", updated);
       return updated;
     });
   };
 
   const logWeight = () => {
     const w = prompt("Enter today's weight (lbs):");
-    if (w && !isNaN(w)) {
+    if (w && (!Number.isFinite(Number(w)) || Number(w)<=0)) return alert("Enter a positive weight.");
+    if (w) {
       setBodyWeight(prev => {
-        const updated = { ...prev, [todayKey]: parseFloat(w) };
-        saveData("bodyWeight", updated);
+        const updated = { ...prev, [todayKey]: Number(w) };
         return updated;
       });
     }
@@ -614,12 +563,12 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
       <div style={styles.card}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 16 }}>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)" }}>
+            <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>
               {todayWorkout ? todayWorkout.name : "Rest Day"}
             </div>
-            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", marginTop: 2 }}>25 lb Dumbbells Only</div>
+            <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>25 lb Dumbbells Only</div>
           </div>
-          <IconTile name="dumbbell" color="#dc2626" bg="rgba(220,38,38,0.1)" size={40} />
+          <IconTile name="dumbbell" color="#ff4656" bg="rgba(220,38,38,0.1)" size={40} />
         </div>
 
         {todayWorkout ? (
@@ -635,14 +584,14 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
                 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                     <span style={{ fontSize: 14, fontWeight: 600, color: allDone ? "#4ade80" : "#fff" }}>{ex.name}</span>
-                    <span style={{ fontSize: 12, color: "rgba(255,255,255,0.3)" }}>{ex.sets}×{ex.reps}</span>
+                    <span style={{ fontSize: 12, color: "#bbc3d1" }}>{ex.sets}×{ex.reps}</span>
                   </div>
                   <div style={{ display: "flex", gap: 6 }}>
                     {Array.from({ length: ex.sets }).map((_, setIdx) => (
-                      <button key={setIdx} onClick={() => toggleSet(exIdx, setIdx)} style={{
-                        width: 32, height: 32, borderRadius: 6, border: "none", cursor: "pointer",
-                        background: exSets[setIdx] ? "#dc2626" : "rgba(255,255,255,0.08)",
-                        color: exSets[setIdx] ? "#fff" : "rgba(255,255,255,0.3)",
+                      <button key={setIdx} aria-pressed={!!exSets[setIdx]} aria-label={ex.name+" set "+(setIdx+1)} onClick={() => toggleSet(exIdx, setIdx)} style={{
+                        width: 44, height: 44, borderRadius: 10, border: "none", cursor: "pointer",
+                        background: exSets[setIdx] ? "#ff4656" : "rgba(255,255,255,0.08)",
+                        color: exSets[setIdx] ? "#fff" : "#bbc3d1",
                         fontSize: 12, fontWeight: 700,
                         transition: "all 0.15s",
                       }}>
@@ -655,7 +604,7 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
             })}
           </div>
         ) : (
-          <div style={{ textAlign: "center", padding: 32, color: "rgba(255,255,255,0.3)" }}>
+          <div style={{ textAlign: "center", padding: 32, color: "#bbc3d1" }}>
             {dayName === "Saturday" || dayName === "Sunday" ? "Rest & recover. You've earned it." : "Active recovery day. Walk + mobility."}
           </div>
         )}
@@ -663,7 +612,7 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
 
       <div style={styles.card}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)" }}>Weight Tracker</div>
+          <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>Weight Tracker</div>
           <button onClick={logWeight} style={{ ...styles.smallBtn, display: "inline-flex", alignItems: "center", gap: 4 }}>
             <Icon name="plus" size={12} stroke={2.5} /> Log
           </button>
@@ -673,14 +622,14 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
             const h = w.weight ? Math.max(10, ((w.weight - minW) / wRange) * 60 + 10) : 4;
             return (
               <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                <span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)", fontVariantNumeric: "tabular-nums" }}>
+                <span style={{ fontSize: 12, color: "#bbc3d1", fontVariantNumeric: "tabular-nums" }}>
                   {w.weight || "—"}
                 </span>
                 <div style={{
                   width: "100%", maxWidth: 28, height: h, borderRadius: 4,
-                  background: w.weight ? (i === 6 ? "#dc2626" : "rgba(59,130,246,0.5)") : "rgba(255,255,255,0.05)",
+                  background: w.weight ? (i === 6 ? "#ff4656" : "rgba(59,130,246,0.5)") : "rgba(255,255,255,0.05)",
                 }} />
-                <span style={{ fontSize: 9, color: "rgba(255,255,255,0.3)" }}>{w.date}</span>
+                <span style={{ fontSize: 12, color: "#bbc3d1" }}>{w.date}</span>
               </div>
             );
           })}
@@ -688,15 +637,15 @@ function FitnessTab({ workoutLog, setWorkoutLog, todayKey, bodyWeight, setBodyWe
       </div>
 
       <div style={styles.card}>
-        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)", marginBottom: 12 }}>Weekly Split</div>
+        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1", marginBottom: 12 }}>Weekly Split</div>
         {Object.entries(WORKOUTS).map(([key, w]) => (
           <div key={key} style={{
             display: "flex", justifyContent: "space-between", padding: "8px 0",
             borderBottom: "1px solid rgba(255,255,255,0.05)",
-            opacity: w.day.includes(dayName) ? 1 : 0.4,
+            opacity: w.day.includes(dayName) ? 1 : 0.85,
           }}>
             <span style={{ fontSize: 13, color: "rgba(255,255,255,0.7)" }}>{w.day}</span>
-            <span style={{ fontSize: 13, fontWeight: 600, color: w.day.includes(dayName) ? "#dc2626" : "rgba(255,255,255,0.5)" }}>{w.name.split("—")[1] || w.name}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: w.day.includes(dayName) ? "#ff4656" : "rgba(255,255,255,0.5)" }}>{w.name.split("—")[1] || w.name}</span>
           </div>
         ))}
       </div>
@@ -739,18 +688,17 @@ function ShoppingList({ shopping, setShopping }) {
   const toggleItem = (name) => {
     setShopping(prev => {
       const updated = { ...prev, checked: { ...(prev.checked || {}), [name]: !(prev.checked || {})[name] } };
-      saveData("shopping", updated);
       return updated;
     });
   };
 
   const addCustom = () => {
     const val = newItem.trim();
-    if (!val) return;
+    if (!val || ['constructor','__proto__','prototype'].includes(val)) return;
+    if(allNames.some(n=>n.toLowerCase()===val.toLowerCase())) return alert("Already on the list.");
     setShopping(prev => {
       if ((prev.custom || []).includes(val)) return prev;
       const updated = { ...prev, custom: [...(prev.custom || []), val] };
-      saveData("shopping", updated);
       return updated;
     });
     setNewItem("");
@@ -761,7 +709,6 @@ function ShoppingList({ shopping, setShopping }) {
       const nextChecked = { ...(prev.checked || {}) };
       delete nextChecked[name];
       const updated = { ...prev, custom: (prev.custom || []).filter(c => c !== name), checked: nextChecked };
-      saveData("shopping", updated);
       return updated;
     });
   };
@@ -769,7 +716,6 @@ function ShoppingList({ shopping, setShopping }) {
   const clearChecked = () => {
     setShopping(prev => {
       const updated = { ...prev, checked: {} };
-      saveData("shopping", updated);
       return updated;
     });
   };
@@ -781,10 +727,10 @@ function ShoppingList({ shopping, setShopping }) {
         display: "flex", alignItems: "center", gap: 12, width: "100%",
         background: "none", border: "none", cursor: "pointer", padding: 0, textAlign: "left",
       }}>
-        <IconTile name="cart" color="#dc2626" bg="rgba(220,38,38,0.1)" size={40} />
+        <IconTile name="cart" color="#ff4656" bg="rgba(220,38,38,0.1)" size={40} />
         <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)" }}>Weekly Shopping List</div>
-          <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", marginTop: 2 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>Weekly Shopping List</div>
+          <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>
             {remaining > 0 ? `${remaining} item${remaining !== 1 ? "s" : ""} left to grab` : "All set — list complete"}
           </div>
         </div>
@@ -799,19 +745,19 @@ function ShoppingList({ shopping, setShopping }) {
             padding: "12px 14px", borderRadius: 10, marginBottom: 16,
             background: "rgba(220,38,38,0.05)", border: "1px solid rgba(220,38,38,0.12)",
           }}>
-            <Icon name="utensils" size={16} color="#dc2626" />
+            <Icon name="utensils" size={16} color="#ff4656" />
             <div>
               <div style={{ fontSize: 13, fontWeight: 700, color: "#fff" }}>Enough for this week</div>
-              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", marginTop: 1 }}>8 meals · Mon–Thu · 2 a day</div>
+              <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 1 }}>8 meals · Mon–Thu · 2 a day</div>
             </div>
           </div>
 
           {/* Progress bar */}
           <div style={{ marginBottom: 16 }}>
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "rgba(255,255,255,0.4)", marginBottom: 4 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#bbc3d1", marginBottom: 4 }}>
               <span>{totalChecked} of {allNames.length} in cart</span>
               {totalChecked > 0 && (
-                <span onClick={clearChecked} style={{ color: "rgba(255,255,255,0.4)", cursor: "pointer", textDecoration: "underline" }}>Clear all</span>
+                <span onClick={clearChecked} style={{ color: "#bbc3d1", cursor: "pointer", textDecoration: "underline" }}>Clear all</span>
               )}
             </div>
             <div style={styles.progressTrack}>
@@ -822,7 +768,7 @@ function ShoppingList({ shopping, setShopping }) {
           {/* Sections */}
           {sections.map((sec, si) => (
             <div key={si} style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1.5, color: "#dc2626", marginBottom: 8 }}>{sec.section}</div>
+              <div style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1.5, color: "#ff4656", marginBottom: 8 }}>{sec.section}</div>
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {sec.items.map((item, ii) => {
                   const isChecked = !!checked[item.name];
@@ -834,7 +780,7 @@ function ShoppingList({ shopping, setShopping }) {
                       background: isChecked ? "rgba(74,222,128,0.06)" : "rgba(255,255,255,0.03)",
                       border: `1px solid ${isChecked ? "rgba(74,222,128,0.15)" : "rgba(255,255,255,0.05)"}`,
                     }}>
-                      <button onClick={() => toggleItem(item.name)} style={{
+                      <button aria-pressed={isChecked} onClick={() => toggleItem(item.name)} style={{
                         display: "flex", alignItems: "center", gap: 10, flex: 1, minWidth: 0,
                         background: "none", border: "none", cursor: "pointer", padding: 0, textAlign: "left",
                       }}>
@@ -860,7 +806,7 @@ function ShoppingList({ shopping, setShopping }) {
                           fontSize: 12, fontWeight: 700, flexShrink: 0,
                           padding: "3px 9px", borderRadius: 6,
                           background: isChecked ? "rgba(255,255,255,0.04)" : "rgba(220,38,38,0.1)",
-                          color: isChecked ? "rgba(255,255,255,0.3)" : "#f87171",
+                          color: isChecked ? "#bbc3d1" : "#f87171",
                           fontVariantNumeric: "tabular-nums",
                         }}>
                           {qty}
@@ -868,7 +814,7 @@ function ShoppingList({ shopping, setShopping }) {
                       )}
                       {sec.isCustom && (
                         <button onClick={() => removeCustom(item.name)} style={{ background: "none", border: "none", cursor: "pointer", padding: 4, display: "flex", flexShrink: 0 }}>
-                          <Icon name="x" size={15} color="rgba(255,255,255,0.3)" />
+                          <Icon name="x" size={15} color="#bbc3d1" />
                         </button>
                       )}
                     </div>
@@ -896,14 +842,14 @@ function ShoppingList({ shopping, setShopping }) {
             <button onClick={addCustom} style={{
               padding: "0 16px", borderRadius: 9, cursor: "pointer",
               background: "rgba(220,38,38,0.15)", border: "1px solid rgba(220,38,38,0.3)",
-              color: "#dc2626", fontSize: 14, fontWeight: 700,
+              color: "#ff4656", fontSize: 14, fontWeight: 700,
               display: "flex", alignItems: "center", gap: 4,
             }}>
               <Icon name="plus" size={14} stroke={2.5} /> Add
             </button>
           </div>
 
-          <div style={{ fontSize: 10, color: "rgba(255,255,255,0.25)", marginTop: 12, textAlign: "center" }}>
+          <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 12, textAlign: "center" }}>
             Amounts cover your 8 meals for the week. Checkmarks reset each Sunday; your added items stay.
           </div>
         </div>
@@ -912,7 +858,7 @@ function ShoppingList({ shopping, setShopping }) {
   );
 }
 
-function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
+function MealsTab({ shopping, setShopping, mealMode, setMealMode, overtime }) {
   const now = getCurrentMinutes();
   const [showWeek, setShowWeek] = useState(false);
   const checked = shopping.checked || {};
@@ -954,7 +900,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
               <button key={m.id} onClick={() => setMealMode(m.id)} style={{
                 flex: 1, padding: "10px 8px", borderRadius: 9, cursor: "pointer", border: "none",
                 background: active ? "rgba(220,38,38,0.15)" : "transparent",
-                color: active ? "#dc2626" : "rgba(255,255,255,0.45)",
+                color: active ? "#ff4656" : "rgba(255,255,255,0.45)",
                 fontSize: 12.5, fontWeight: 700, letterSpacing: 0.3,
                 transition: "all 0.15s",
               }}>
@@ -972,7 +918,7 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
             <IconTile name="moon" color="#a78bfa" bg="rgba(139,92,246,0.14)" size={52} />
           </div>
           <div style={{ fontSize: 20, fontWeight: 800, color: "#fff", marginBottom: 6 }}>Fasting Day</div>
-          <div style={{ fontSize: 13.5, color: "rgba(255,255,255,0.55)", lineHeight: 1.6, maxWidth: 320, margin: "0 auto" }}>
+          <div style={{ fontSize: 13.5, color: "#bbc3d1", lineHeight: 1.6, maxWidth: 320, margin: "0 auto" }}>
             No meals today — stay hydrated, keep your electrolytes up, and let the body reset. Next meal is <strong style={{ color: "#a78bfa" }}>Monday, 11:00 AM</strong>.
           </div>
         </div>
@@ -980,11 +926,11 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
         <>
           <div style={styles.card}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <IconTile name="target" color="#dc2626" bg="rgba(220,38,38,0.1)" size={40} />
+              <IconTile name="target" color="#ff4656" bg="rgba(220,38,38,0.1)" size={40} />
               <div>
-                <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)" }}>{dayName}'s Meals</div>
-                <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", marginTop: 2 }}>
-                  {mealMode === "groceries" ? "Built from what you bought" : "Two meals · 11 AM & 5 PM"}
+                <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>{dayName}'s Meals</div>
+                <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>
+                  {mealMode === "groceries" ? "Built from what you bought" : "Two meals · 11 AM & "+shifted("5:00 PM",overtime)}
                 </div>
               </div>
             </div>
@@ -997,14 +943,15 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
                 <IconTile name="cart" color="#f59e0b" bg="rgba(245,158,11,0.12)" size={44} />
               </div>
               <div style={{ fontSize: 14, fontWeight: 700, color: "#fff", marginBottom: 4 }}>Nothing checked off yet</div>
-              <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.5)", lineHeight: 1.5 }}>
+              <div style={{ fontSize: 12.5, color: "#bbc3d1", lineHeight: 1.5 }}>
                 Open the shopping list above and check off what you bought. Your week's meals build from there.
               </div>
             </div>
           )}
 
           {MEALS.map((meal, i) => {
-            const mealMin = timeToMinutes(meal.time);
+            const time=shifted(meal.time,overtime);
+            const mealMin = timeToMinutes(time);
             const isPast = mealMin < now;
             const isNext = !isPast && (i === 0 || timeToMinutes(MEALS[i-1].time) < now);
             const dish = dishForDay(meal, rot);
@@ -1012,18 +959,18 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
               <div key={i} style={{
                 ...styles.card,
                 border: isNext ? "1px solid rgba(220,38,38,0.3)" : "1px solid rgba(255,255,255,0.06)",
-                opacity: isPast ? 0.4 : 1,
+                opacity: isPast ? 0.85 : 1,
               }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <Icon name="utensils" size={16} color={isNext ? "#dc2626" : "rgba(255,255,255,0.5)"} />
+                    <Icon name="utensils" size={16} color={isNext ? "#ff4656" : "rgba(255,255,255,0.5)"} />
                     <div>
-                      <div style={{ fontSize: 15, fontWeight: 700, color: isNext ? "#dc2626" : "#fff" }}>{meal.label}</div>
-                      <div style={{ fontSize: 12, color: "rgba(255,255,255,0.3)" }}>{meal.time}</div>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: isNext ? "#ff4656" : "#fff" }}>{meal.label}</div>
+                      <div style={{ fontSize: 12, color: "#bbc3d1" }}>{time}</div>
                     </div>
                   </div>
                   {isNext && (
-                    <span style={{ fontSize: 11, padding: "3px 10px", borderRadius: 20, background: "rgba(220,38,38,0.15)", color: "#dc2626", fontWeight: 600 }}>
+                    <span style={{ fontSize: 12, padding: "3px 10px", borderRadius: 20, background: "rgba(220,38,38,0.15)", color: "#ff4656", fontWeight: 600 }}>
                       Next Meal
                     </span>
                   )}
@@ -1033,13 +980,13 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
                     fontSize: 15, fontWeight: 600, color: "#fff",
                     padding: "12px 14px", borderRadius: 10,
                     background: "rgba(255,255,255,0.03)",
-                    borderLeft: "3px solid #dc2626",
+                    borderLeft: "3px solid #ff4656",
                   }}>
                     {dish}
                   </div>
                 ) : (
                   <div style={{
-                    fontSize: 13, fontWeight: 500, color: "rgba(255,255,255,0.4)",
+                    fontSize: 13, fontWeight: 500, color: "#bbc3d1",
                     padding: "12px 14px", borderRadius: 10,
                     background: "rgba(255,255,255,0.02)",
                     borderLeft: "3px solid rgba(255,255,255,0.1)",
@@ -1061,8 +1008,8 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
         }}>
           <IconTile name="calendar" color="rgba(255,255,255,0.7)" bg="rgba(255,255,255,0.05)" size={40} />
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)" }}>This Week's Plan</div>
-            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", marginTop: 2 }}>See what's coming each day</div>
+            <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>This Week's Plan</div>
+            <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>See what's coming each day</div>
           </div>
           <Icon name="chevronDown" size={20} color="rgba(255,255,255,0.4)" style={{ transform: showWeek ? "rotate(180deg)" : "none", transition: "transform 0.2s" }} />
         </button>
@@ -1076,23 +1023,23 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
                 <div key={dIdx}>
                   <div style={{
                     fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: 1.5,
-                    color: isToday ? "#dc2626" : "rgba(255,255,255,0.45)", marginBottom: 6,
+                    color: isToday ? "#ff4656" : "rgba(255,255,255,0.45)", marginBottom: 6,
                     display: "flex", alignItems: "center", gap: 8,
                   }}>
                     {dName}{isToday ? " · Today" : ""}
                     {dayIsFasting && (
-                      <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1, padding: "1px 7px", borderRadius: 20, background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>Fasting</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1, padding: "1px 7px", borderRadius: 20, background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>Fasting</span>
                     )}
                   </div>
                   {dayIsFasting ? (
-                    <div style={{ fontSize: 12.5, color: "rgba(255,255,255,0.3)", fontStyle: "italic", paddingLeft: 2 }}>No meals — fasting</div>
+                    <div style={{ fontSize: 12.5, color: "#bbc3d1", fontStyle: "italic", paddingLeft: 2 }}>No meals — fasting</div>
                   ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     {MEALS.map((meal, mIdx) => {
                       const d = dishForDay(meal, dIdx);
                       return (
                         <div key={mIdx} style={{ display: "flex", gap: 8, fontSize: 12.5 }}>
-                          <span style={{ color: "rgba(255,255,255,0.35)", width: 62, flexShrink: 0 }}>{meal.time.replace(":00","")}</span>
+                          <span style={{ color: "#bbc3d1", width: 62, flexShrink: 0 }}>{shifted(meal.time,isToday?overtime:0).replace(":00","")}</span>
                           <span style={{ color: d ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.25)" }}>{d || "—"}</span>
                         </div>
                       );
@@ -1112,43 +1059,21 @@ function MealsTab({ shopping, setShopping, mealMode, setMealMode }) {
 // ─── TAB: SCHEDULE ──────────────────────────────────────────────────────────
 
 function ScheduleTab({ overtime, setOvertime }) {
-  const adjustMin = overtime * 60;
-  const fasting = !isEatingDay();
-  const SCHEDULE = getSchedule(new Date());
-
-  const adjustedSchedule = SCHEDULE.map(item => {
-    const min = timeToMinutes(item.time);
-    if (item.category === "work" && item.label === "Work Ends") {
-      const newMin = min + adjustMin;
-      const h = Math.floor(newMin / 60);
-      const m = newMin % 60;
-      const ampm = h >= 12 ? "PM" : "AM";
-      const hh = h > 12 ? h - 12 : h === 0 ? 12 : h;
-      return { ...item, time: `${hh}:${String(m).padStart(2,"0")} ${ampm}` };
-    }
-    if (min > timeToMinutes("3:00 PM") && item.category !== "work") {
-      const newMin = min + adjustMin;
-      const h = Math.floor(newMin / 60);
-      const m = newMin % 60;
-      const ampm = h >= 12 ? "PM" : "AM";
-      const hh = h > 12 ? h - 12 : h === 0 ? 12 : h;
-      return { ...item, time: `${hh}:${String(m).padStart(2,"0")} ${ampm}` };
-    }
-    return item;
-  });
-
+  const fasting=!isEatingDay();
+  const off=[0,6].includes(new Date().getDay());
+  const adjustedSchedule=getSchedule(new Date(),overtime);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <div style={styles.card}>
-        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)", marginBottom: 12 }}>Overtime Adjuster</div>
+      {off ? <div style={styles.card}>Day off · No shift scheduled</div> : <div style={styles.card}>
+        <h2>Overtime today</h2>
         <div style={{ display: "flex", alignItems: "center", gap: 12, justifyContent: "center" }}>
-          <button onClick={() => setOvertime(Math.max(0, overtime - 0.5))} style={{ ...styles.smallBtn, width: 36, height: 36, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+          <button aria-label="Decrease overtime" onClick={() => setOvertime(Math.max(0, overtime - 0.5))} style={{ ...styles.smallBtn, width: 44, height: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
             <Icon name="minus" size={14} stroke={2.5} />
           </button>
           <span style={{ fontSize: 20, fontWeight: 800, color: overtime > 0 ? "#f59e0b" : "#fff", minWidth: 60, textAlign: "center" }}>
             {overtime > 0 ? `+${overtime}h` : "None"}
           </span>
-          <button onClick={() => setOvertime(Math.min(4, overtime + 0.5))} style={{ ...styles.smallBtn, width: 36, height: 36, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+          <button aria-label="Increase overtime" onClick={() => setOvertime(Math.min(4, overtime + 0.5))} style={{ ...styles.smallBtn, width: 44, height: 44, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
             <Icon name="plus" size={14} stroke={2.5} />
           </button>
         </div>
@@ -1157,24 +1082,24 @@ function ScheduleTab({ overtime, setOvertime }) {
             Schedule shifted by {overtime} hour{overtime !== 1 ? "s" : ""}
           </div>
         )}
-      </div>
+      </div>}
 
       <div style={styles.card}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-          <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)" }}>Full Day Schedule</div>
+          <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>Full Day Schedule</div>
           {fasting && (
-            <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", padding: "3px 9px", borderRadius: 20, background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>
+            <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: 1, textTransform: "uppercase", padding: "3px 9px", borderRadius: 20, background: "rgba(139,92,246,0.15)", color: "#a78bfa" }}>
               Fasting Day
             </span>
           )}
         </div>
         {adjustedSchedule.map((item, i) => {
-          const catColors = { routine: "#8b5cf6", meal: "#f59e0b", work: "#3b82f6", fitness: "#dc2626", sleep: "#6366f1" };
+          const catColors = { routine: "#8b5cf6", meal: "#f59e0b", work: "#3b82f6", fitness: "#ff4656", sleep: "#6366f1" };
           const color = catColors[item.category] || "#666";
           return (
             <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: i < adjustedSchedule.length - 1 ? "1px solid rgba(255,255,255,0.05)" : "none" }}>
               <div style={{ width: 4, height: 28, borderRadius: 2, background: color }} />
-              <span style={{ fontSize: 13, color: "rgba(255,255,255,0.4)", width: 70, fontVariantNumeric: "tabular-nums" }}>{item.time}</span>
+              <span style={{ fontSize: 13, color: "#bbc3d1", width: 70, fontVariantNumeric: "tabular-nums" }}>{item.time}</span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 10, fontSize: 14, fontWeight: 500, color: "rgba(255,255,255,0.8)" }}>
                 <Icon name={item.icon} size={14} color={color} />
                 {item.label}
@@ -1187,7 +1112,7 @@ function ScheduleTab({ overtime, setOvertime }) {
       <div style={{ ...styles.card, border: "1px solid rgba(99,102,241,0.2)", background: "rgba(99,102,241,0.05)" }}>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#818cf8", marginBottom: 12 }}>
           <Icon name="shield" size={16} color="#818cf8" />
-          Sleep Protection Mode
+          Evening routine
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {[
@@ -1196,7 +1121,7 @@ function ScheduleTab({ overtime, setOvertime }) {
             { time: "7:00 PM", label: "Sleep target — lights out", icon: "bed" },
           ].map((item, i) => (
             <div key={i} style={{ display: "flex", gap: 10, alignItems: "center" }}>
-              <span style={{ fontSize: 12, color: "#818cf8", fontWeight: 600, width: 65, fontVariantNumeric: "tabular-nums" }}>{item.time}</span>
+              <span style={{ fontSize: 12, color: "#818cf8", fontWeight: 600, minWidth: 76, fontVariantNumeric: "tabular-nums" }}>{shifted(item.time,overtime)}</span>
               <Icon name={item.icon} size={14} color="rgba(129,140,248,0.7)" />
               <span style={{ fontSize: 13, color: "rgba(255,255,255,0.6)" }}>{item.label}</span>
             </div>
@@ -1209,7 +1134,7 @@ function ScheduleTab({ overtime, setOvertime }) {
 
 // ─── TAB: PROGRESS ──────────────────────────────────────────────────────────
 
-function ProgressTab({ habits, workoutLog, bodyWeight, streaks }) {
+function ProgressTab({ habits, workoutLog, bodyWeight, best }) {
   const last30 = Array.from({ length: 30 }).map((_, i) => {
     const d = new Date();
     d.setDate(d.getDate() - (29 - i));
@@ -1218,20 +1143,24 @@ function ProgressTab({ habits, workoutLog, bodyWeight, streaks }) {
 
   const workoutsCompleted = last30.filter(k => {
     const log = workoutLog[k];
-    return log && Object.keys(log).length > 0;
+    const day = new Date(k+'T12:00:00').getDay();
+    const plan = WORKOUTS[[null,'A','walk','B','walk','C',null][day]];
+    return log && plan && plan.exercises.every((ex,i)=>
+      Array.from({length:ex.sets},(_,j)=>log['ex'+i]?.[j]).every(Boolean));
   }).length;
 
-  const habitScores = last30.map(k => {
+  const firstDay = Object.keys(habits).sort()[0] || getDateKey();
+  const habitScores = last30.filter(k=>k>=firstDay).map(k => {
     const dayH = habits[k] || {};
     return HABITS.filter(h => dayH[h.id]).length;
   });
-  const avgHabitScore = Math.round(habitScores.reduce((a,b) => a+b, 0) / 30 * 10) / 10;
+  const avgHabitScore = habitScores.reduce((a,b) => a+b, 0) / Math.max(1,habitScores.length);
   const totalHabitPct = Math.round((avgHabitScore / HABITS.length) * 100);
 
   const validWeights = last30.filter(k => bodyWeight[k]).map(k => bodyWeight[k]);
   const avgWeight = validWeights.length ? Math.round(validWeights.reduce((a,b) => a+b,0) / validWeights.length * 10) / 10 : "—";
 
-  const maxStreak = Math.max(0, ...Object.values(streaks));
+  const maxStreak = best;
 
   const last28 = Array.from({ length: 28 }).map((_, i) => {
     const d = new Date();
@@ -1243,9 +1172,9 @@ function ProgressTab({ habits, workoutLog, bodyWeight, streaks }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
         {[
-          { label: "Workouts", value: workoutsCompleted, sub: "last 30 days", color: "#dc2626", icon: "dumbbell" },
+          { label: "Workouts", value: workoutsCompleted, sub: "last 30 days", color: "#ff4656", icon: "dumbbell" },
           { label: "Avg Weight", value: avgWeight, sub: "lbs", color: "#3b82f6", icon: "chart" },
-          { label: "Habit Score", value: `${totalHabitPct}%`, sub: "avg completion", color: "#4ade80", icon: "check" },
+          { label: "Habit Score", value: `${totalHabitPct}%`, sub: habitScores.length===1?"1 day tracked":habitScores.length+" days tracked", color: "#4ade80", icon: "check" },
           { label: "Best Streak", value: maxStreak, sub: "days", color: "#f59e0b", icon: "flame" },
         ].map((s, i) => (
           <div key={i} style={{ ...styles.card, padding: 16 }}>
@@ -1253,14 +1182,14 @@ function ProgressTab({ habits, workoutLog, bodyWeight, streaks }) {
               <Icon name={s.icon} size={16} color={s.color} />
             </div>
             <div style={{ fontSize: 28, fontWeight: 900, color: s.color, fontVariantNumeric: "tabular-nums", lineHeight: 1 }}>{s.value}</div>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: 1, marginTop: 6 }}>{s.label}</div>
-            <div style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", marginTop: 2 }}>{s.sub}</div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "rgba(255,255,255,0.6)", textTransform: "uppercase", letterSpacing: 1, marginTop: 6 }}>{s.label}</div>
+            <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>{s.sub}</div>
           </div>
         ))}
       </div>
 
       <div style={styles.card}>
-        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)", marginBottom: 16 }}>Weekly Discipline Score</div>
+        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1", marginBottom: 16 }}>Weekly Discipline Score</div>
         <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 100 }}>
           {Array.from({ length: 7 }).map((_, i) => {
             const d = new Date();
@@ -1274,13 +1203,13 @@ function ProgressTab({ habits, workoutLog, bodyWeight, streaks }) {
             const pct = (score / HABITS.length) * 100;
             return (
               <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                <span style={{ fontSize: 10, color: "rgba(255,255,255,0.4)" }}>{Math.round(pct)}%</span>
+                <span style={{ fontSize: 12, color: "#bbc3d1" }}>{Math.round(pct)}%</span>
                 <div style={{
                   width: "100%", maxWidth: 32, height: Math.max(4, pct * 0.8), borderRadius: 4,
-                  background: pct === 100 ? "#4ade80" : pct >= 50 ? "#f59e0b" : pct > 0 ? "#dc2626" : "rgba(255,255,255,0.05)",
+                  background: pct === 100 ? "#4ade80" : pct >= 50 ? "#f59e0b" : pct > 0 ? "#ff4656" : "rgba(255,255,255,0.05)",
                   transition: "height 0.3s",
                 }} />
-                <span style={{ fontSize: 9, color: "rgba(255,255,255,0.3)" }}>{DAYS[i]}</span>
+                <span style={{ fontSize: 12, color: "#bbc3d1" }}>{DAYS[i]}</span>
               </div>
             );
           })}
@@ -1288,19 +1217,19 @@ function ProgressTab({ habits, workoutLog, bodyWeight, streaks }) {
       </div>
 
       <div style={styles.card}>
-        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)", marginBottom: 12 }}>28-Day Streak Calendar</div>
+        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1", marginBottom: 12 }}>28-Day Streak Calendar</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 4 }}>
           {last28.map(({ date, key }, i) => {
             const dayH = habits[key] || {};
             const score = HABITS.filter(h => dayH[h.id]).length;
             const pct = score / HABITS.length;
-            const bg = pct === 1 ? "#4ade80" : pct >= 0.75 ? "#22c55e" : pct >= 0.5 ? "#f59e0b" : pct > 0 ? "#dc2626" : "rgba(255,255,255,0.04)";
+            const bg = pct === 1 ? "#4ade80" : pct >= 0.75 ? "#22c55e" : pct >= 0.5 ? "#f59e0b" : pct > 0 ? "#ff4656" : "rgba(255,255,255,0.04)";
             return (
               <div key={i} style={{
                 aspectRatio: "1", borderRadius: 4, background: bg,
-                opacity: pct > 0 ? (0.3 + pct * 0.7) : 0.3,
+                opacity: 1,
                 display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: 9, color: pct > 0 ? "#000" : "rgba(255,255,255,0.15)", fontWeight: 700,
+                fontSize: 12, color: pct >= .5 ? "#000" : "#fff", fontWeight: 700,
               }}>
                 {date.getDate()}
               </div>
@@ -1314,11 +1243,10 @@ function ProgressTab({ habits, workoutLog, bodyWeight, streaks }) {
 
 // ─── TAB: RESET ─────────────────────────────────────────────────────────────
 
-function ResetTab({ sundayChecklist, setSundayChecklist, setOvertime }) {
+function ResetTab({ sundayChecklist, setSundayChecklist, setOvertime, habits, setHabits, todayKey }) {
   const toggle = (id) => {
     setSundayChecklist(prev => {
       const updated = { ...prev, [id]: !prev[id] };
-      saveData("sundayChecklist", updated);
       return updated;
     });
   };
@@ -1326,24 +1254,14 @@ function ResetTab({ sundayChecklist, setSundayChecklist, setOvertime }) {
   const done = SUNDAY_RESET.filter(s => sundayChecklist[s.id]).length;
   const pct = Math.round((done / SUNDAY_RESET.length) * 100);
 
-  const resetTomorrow = () => {
-    if (confirm("Reset tomorrow's schedule to default? This clears overtime and pre-checks.")) {
-      setOvertime(0);
-      alert("Tomorrow reset. Clean slate.");
-    }
-  };
-
-  const missedDayRecovery = () => {
-    alert("Missed Day Recovery activated.\n\nNo guilt. Just get back on track:\n• Complete today's habits\n• Do a 20-min walk minimum\n• Hit protein goal\n• Be in bed on time\n\nOne good day erases a bad one.");
-  };
-
+  const [recovery,showRecovery]=useState(false);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <div style={styles.card}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
           <div>
-            <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)" }}>Sunday Reset</div>
-            <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", marginTop: 2 }}>Weekly system reboot</div>
+            <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1" }}>Sunday Reset</div>
+            <div style={{ fontSize: 12, color: "#bbc3d1", marginTop: 2 }}>Weekly system reboot</div>
           </div>
           <div style={{ position: "relative", display: "flex", alignItems: "center", justifyContent: "center" }}>
             <ProgressRing pct={pct} size={50} stroke={4} color="#8b5cf6" />
@@ -1354,7 +1272,7 @@ function ResetTab({ sundayChecklist, setSundayChecklist, setOvertime }) {
           {SUNDAY_RESET.map(item => {
             const checked = !!sundayChecklist[item.id];
             return (
-              <button key={item.id} onClick={() => toggle(item.id)} style={{
+              <button key={item.id} aria-pressed={checked} onClick={() => toggle(item.id)} style={{
                 display: "flex", alignItems: "center", gap: 12,
                 padding: "10px 12px", borderRadius: 10,
                 background: checked ? "rgba(139,92,246,0.08)" : "rgba(255,255,255,0.03)",
@@ -1379,27 +1297,23 @@ function ResetTab({ sundayChecklist, setSundayChecklist, setOvertime }) {
       </div>
 
       <div style={styles.card}>
-        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "rgba(255,255,255,0.5)", marginBottom: 12 }}>Quick Actions</div>
+        <div style={{ fontSize: 14, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#bbc3d1", marginBottom: 12 }}>Quick Actions</div>
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <button onClick={resetTomorrow} style={{ ...styles.actionBtn, display: "flex", alignItems: "center", gap: 12 }}>
-            <Icon name="refresh" size={18} color="#dc2626" />
-            <span>One-Tap Reset Tomorrow</span>
-          </button>
-          <button onClick={missedDayRecovery} style={{ ...styles.actionBtn, background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.2)", display: "flex", alignItems: "center", gap: 12 }}>
+          <button style={styles.actionBtn} onClick={()=>setOvertime(0)}>Clear today’s overtime</button>
+          <button aria-expanded={recovery} onClick={()=>showRecovery(!recovery)} style={{ ...styles.actionBtn, background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.2)", display: "flex", alignItems: "center", gap: 12 }}>
             <Icon name="bolt" size={18} color="#f59e0b" />
-            <span>Missed Day Recovery Mode</span>
+            <span>Missed day recovery</span>
           </button>
+          {recovery && <><p>Pick up with these three habits. Checks also count on your Habits screen.</p>
+            {HABITS.filter(h=>['water','prep','bed'].includes(h.id)).map(h=>{
+              const done=!!habits[todayKey]?.[h.id];
+              return <button style={styles.actionBtn} key={h.id} aria-pressed={done}
+                onClick={()=>setHabits(prev=>({...prev,[todayKey]:{...prev[todayKey],[h.id]:!done}}))}>
+                {done?'✓ ':'○ '}{h.label}
+              </button>
+            })}
+          </>}
         </div>
-      </div>
-
-      <div style={{ ...styles.card, background: "rgba(220,38,38,0.05)", border: "1px solid rgba(220,38,38,0.15)", textAlign: "center", padding: 24 }}>
-        <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
-          <IconTile name="target" color="#dc2626" bg="rgba(220,38,38,0.12)" size={48} />
-        </div>
-        <div style={{ fontSize: 16, fontWeight: 700, color: "#fff", lineHeight: 1.5, marginBottom: 8 }}>
-          "The Sunday Reset isn't just chores.<br />It's building the machine that builds the man."
-        </div>
-        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", letterSpacing: 2, textTransform: "uppercase" }}>— Iron Protocol</div>
       </div>
     </div>
   );
@@ -1409,17 +1323,10 @@ function ResetTab({ sundayChecklist, setSundayChecklist, setOvertime }) {
 
 const styles = {
   card: {
-    background: "rgba(255,255,255,0.03)",
-    border: "1px solid rgba(255,255,255,0.06)",
-    borderRadius: 14,
-    padding: 20,
-  },
-  quoteBanner: {
-    background: "linear-gradient(135deg, rgba(220,38,38,0.1), rgba(30,30,40,0.8))",
-    border: "1px solid rgba(220,38,38,0.15)",
-    borderRadius: 14,
-    padding: 20,
-    textAlign: "center",
+    background: "linear-gradient(140deg,#222731,#14171e)",
+    border: "1px solid #343944",
+    borderRadius: 19,
+    padding: 16,
   },
   progressTrack: {
     height: 6,
@@ -1430,14 +1337,8 @@ const styles = {
   progressFill: {
     height: "100%",
     borderRadius: 3,
-    background: "linear-gradient(90deg, #dc2626, #f59e0b)",
+    background: "linear-gradient(90deg, #ff4656, #ff7882)",
     transition: "width 0.6s ease",
-  },
-  nextUp: {
-    background: "rgba(220,38,38,0.06)",
-    border: "1px solid rgba(220,38,38,0.12)",
-    borderRadius: 10,
-    padding: "10px 14px",
   },
   smallBtn: {
     background: "rgba(255,255,255,0.08)",
@@ -1476,114 +1377,79 @@ const TABS = [
 ];
 
 export default function IronProtocol() {
-  const todayKey = getDateKey();
   const [tab, setTab] = useState("home");
-  const [habits, setHabits] = useState(() => loadData("habits", {}));
-  const [workoutLog, setWorkoutLog] = useState(() => loadData("workoutLog", {}));
-  const [bodyWeight, setBodyWeight] = useState(() => loadData("bodyWeight", {}));
-  const [sundayChecklist, setSundayChecklist] = useState(() => loadData("sundayChecklist", {}));
-  const [shopping, setShopping] = useState(() => loadData("shopping", { weekKey: getWeekKey(), checked: {}, custom: [], meals: 8 }));
-  const [mealMode, setMealMode] = useState(() => loadData("mealMode", "standard"));
-  const [overtime, setOvertime] = useState(0);
-
-  const changeMealMode = (mode) => {
-    setMealMode(mode);
-    saveData("mealMode", mode);
-  };
-
-  // On mount: reset the shopping checkmarks if it's a new week (custom items are kept).
-  useEffect(() => {
-    const currentWeek = getWeekKey();
-    if (shopping.weekKey !== currentWeek) {
-      const reset = { weekKey: currentWeek, checked: {}, custom: shopping.custom || [] };
-      setShopping(reset);
-      saveData("shopping", reset);
+  const [,refresh]=useState(0);
+  const todayKey=getDateKey();
+  const week=weekOf(todayKey);
+  const [initial]=useState(()=>{
+    try {return {data:readRecords(localStorage,todayKey),raw:localStorage.getItem(key)}}
+    catch {return {data:blank(),error:true}}
+  });
+  const [data,setData]=useState(initial.data);
+  const [warning,warn]=useState(initial.error ? "Saved records could not be read. Editing paused to protect your history. Check browser storage and reload." : "");
+  const latest=useRef(initial.raw);
+  useEffect(()=>{
+    const tick=()=>refresh(n=>n+1);
+    const timer=setInterval(tick,15000);
+    document.addEventListener('visibilitychange',tick);
+    window.addEventListener('focus',tick);
+    return ()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);window.removeEventListener('focus',tick)};
+  },[]);
+  function commit(next,restoring=false){
+    if(initial.error)return false;
+    if(getDateKey()!==todayKey){
+      refresh(n=>n+1);warn('Day changed. Please repeat your last action.');return false;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const streaks = useMemo(() => {
-    const result = {};
-    HABITS.forEach(h => {
-      let streak = 0;
-      for (let i = 0; i < 365; i++) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        const k = getDateKey(d);
-        if ((habits[k] || {})[h.id]) streak++;
-        else break;
+    try{
+      if(localStorage.getItem(key)!==latest.current){
+        warn('Records changed in another tab. Reload before editing.');return false;
       }
-      result[h.id] = streak;
-    });
-    return result;
-  }, [habits]);
-
-  return (
-    <div style={{
-      minHeight: "100vh",
-      background: "#0a0a0f",
-      color: "#fff",
-      fontFamily: "'Barlow', 'Barlow Condensed', -apple-system, BlinkMacSystemFont, sans-serif",
-    }}>
-      <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800;900&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet" />
-
-      <div style={{
-        padding: "20px 20px 12px",
-        borderBottom: "1px solid rgba(255,255,255,0.04)",
-        background: "linear-gradient(180deg, rgba(220,38,38,0.04), transparent)",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <img src="/lion-bright-192.png" alt="" width={36} height={36} style={{ borderRadius: 8 }} />
-          <div>
-            <div style={{
-              fontSize: 20, fontWeight: 900, letterSpacing: 3, textTransform: "uppercase",
-              fontFamily: "'Barlow Condensed', sans-serif",
-              background: "linear-gradient(90deg, #fff, rgba(255,255,255,0.7))",
-              WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
-            }}>
-              Iron Protocol
-            </div>
-            <div style={{ fontSize: 10, color: "rgba(255,255,255,0.25)", letterSpacing: 2, textTransform: "uppercase" }}>
-              Discipline System
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ padding: "16px 16px 120px", maxWidth: 480, margin: "0 auto" }}>
-        {tab === "home" && <HomeTab habits={habits} todayKey={todayKey} />}
-        {tab === "habits" && <HabitsTab habits={habits} setHabits={setHabits} todayKey={todayKey} streaks={streaks} />}
-        {tab === "fitness" && <FitnessTab workoutLog={workoutLog} setWorkoutLog={setWorkoutLog} todayKey={todayKey} bodyWeight={bodyWeight} setBodyWeight={setBodyWeight} />}
-        {tab === "meals" && <MealsTab shopping={shopping} setShopping={setShopping} mealMode={mealMode} setMealMode={changeMealMode} />}
-        {tab === "schedule" && <ScheduleTab overtime={overtime} setOvertime={setOvertime} />}
-        {tab === "progress" && <ProgressTab habits={habits} workoutLog={workoutLog} bodyWeight={bodyWeight} streaks={streaks} />}
-        {tab === "reset" && <ResetTab sundayChecklist={sundayChecklist} setSundayChecklist={setSundayChecklist} setOvertime={setOvertime} />}
-      </div>
-
-      <div style={{
-        position: "fixed", bottom: 0, left: 0, right: 0,
-        background: "rgba(10,10,15,0.95)",
-        backdropFilter: "blur(20px)",
-        borderTop: "1px solid rgba(255,255,255,0.06)",
-        padding: "8px 4px env(safe-area-inset-bottom, 8px)",
-        display: "flex", justifyContent: "space-around",
-      }}>
-        {TABS.map(t => {
-          const active = tab === t.id;
-          return (
-            <button key={t.id} onClick={() => setTab(t.id)} style={{
-              display: "flex", flexDirection: "column", alignItems: "center", gap: 3,
-              padding: "6px 4px", background: "none", border: "none", cursor: "pointer",
-              color: active ? "#dc2626" : "rgba(255,255,255,0.35)",
-              transition: "color 0.15s",
-              minWidth: 0,
-            }}>
-              <Icon name={t.icon} size={20} color={active ? "#dc2626" : "rgba(255,255,255,0.4)"} stroke={active ? 2 : 1.75} />
-              <span style={{ fontSize: 9, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.5 }}>{t.label}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
+      const raw=JSON.stringify(validate(next));
+      if(restoring)localStorage.setItem(previous,JSON.stringify(data));
+      localStorage.setItem(key,raw);
+      latest.current=raw;
+      setData(next);
+      warn('');
+      return true;
+    }catch{warn('Could not save. Check available storage and try again.');return false;}
+  }
+  const {habits,workoutLog,bodyWeight,mealMode}=data;
+  const update=name=>fn=>commit({...data,[name]:fn(data[name])});
+  const shopping={checked:data.groceries[week]||{},custom:data.custom};
+  const setShopping=fn=>{
+    const cart=fn(shopping);
+    commit({...data,custom:cart.custom,groceries:{...data.groceries,[week]:cart.checked}});
+  };
+  const sundayChecklist=data.resets[week]||{};
+  const setSundayChecklist=fn=>commit({...data,resets:{...data.resets,[week]:fn(sundayChecklist)}});
+  const overtime=data.overtime[todayKey]||0;
+  const setOvertime=h=>commit({...data,overtime:{...data.overtime,[todayKey]:h}});
+  const stats=useMemo(()=>streakStats(habits,HABITS.map(h=>h.id),todayKey),[habits,todayKey]);
+  const go=id=>{setTab(id);window.scrollTo(0,0)};
+  const title=TABS.find(t=>t.id===tab).label;
+  return <div className="app">
+    <header>
+      <img src="/lion-bright-192.png" alt="" width="42" height="42"/>
+      <strong>IRON PROTOCOL</strong>
+      <button className="date" onClick={()=>go('schedule')}>{new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</button>
+    </header>
+    {warning && <aside role="alert">{warning}</aside>}
+    <main key={tab+todayKey}>
+      {tab!=='home' && <h1>{title}<i/></h1>}
+      {tab==="home" && <HomeTab {...{habits,todayKey,overtime,go}}/>}
+      {tab==="habits" && <HabitsTab {...{habits,todayKey}} setHabits={update('habits')} streaks={stats.current}/>}
+      {tab==="fitness" && <FitnessTab {...{workoutLog,todayKey,bodyWeight}} setWorkoutLog={update('workoutLog')} setBodyWeight={update('bodyWeight')}/>}
+      {tab==="meals" && <MealsTab {...{shopping,setShopping,mealMode,overtime}} setMealMode={mode=>commit({...data,mealMode:mode})}/>}
+      {tab==="schedule" && <ScheduleTab {...{overtime,setOvertime}}/>}
+      {tab==="progress" && <ProgressTab {...{habits,workoutLog,bodyWeight}} best={stats.best}/>}
+      {tab==="reset" && <>
+        <ResetTab {...{sundayChecklist,setSundayChecklist,setOvertime,go,habits,todayKey}} setHabits={update('habits')}/>
+        {!initial.error && <Backup data={data} restore={v=>commit(v,true)}/>}
+      </>}
+    </main>
+    <nav aria-label="Sections">{TABS.map(t=>
+      <button key={t.id} aria-current={tab===t.id?'page':undefined} onClick={()=>go(t.id)}>
+        <Icon name={t.icon} size={21}/>{t.label}
+      </button>)}</nav>
+  </div>
 }
