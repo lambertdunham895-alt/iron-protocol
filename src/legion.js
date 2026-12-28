@@ -45,10 +45,25 @@ export function dispatch(input,c){
   return {day,message:summary+(c.overtime===h?'\nAlready scheduled.':'\nApply this change for today?'),summary,hours:c.overtime===h?undefined:h};
  }
  if(/overtime|over time|\bot\b/.test(text))return reply('You have '+c.overtime+' hours of overtime today. Tell me the total, for example “two hours overtime.”','command','Adjust today');
+ if(p.six){
+  const trait=p.six.find(x=>text.includes(x.name.toLowerCase()));
+  if(trait&& !/review|brief/.test(text)){
+   const task=p.main.find(t=>!t.done&&t.main===trait.id);
+   return reply(trait.name+' is level '+trait.level+' with '+trait.xp+' XP. '+(task?task.label+' for '+task.xp+' total XP.':'Open Six Pillars to choose a side quest.'),'pillars','Six Pillars');
+  }
+  if(/pillars|weakest|needs attention/.test(text)){
+   const least=Math.min(...p.six.map(x=>x.recent));
+   return reply(p.six.map(x=>x.name+' · Level '+x.level).join('\n')+'\nLeast activity in the previous seven days · '+p.six.filter(x=>x.recent===least).map(x=>x.name).join(', ')+'.','pillars','Six Pillars');
+  }
+  if(/legendary title|my titles/.test(text)){
+   return reply(p.titles.map(([name,n,goal])=>name+' · '+(n>=goal?'Unlocked':n+' of '+goal)).join('\n'),'pillars','View titles');
+  }
+  if(/daily missions|primary missions/.test(text))return reply(tasks.map(q=>q.title+' · '+q.xp+' XP').join('\n')||'All three daily missions complete.','pillars','Six Pillars');
+ }
  if(/review|evening|debrief|how did i|end my day|wrap up|report/.test(text))return reply(review,'command','Write report');
  if(/brief|good morning|start my day|^hello|^hey|^hi\b/.test(text)){
   if(now>=dayPlan.times[5]&&!/morning/.test(text))return reply('Good evening, '+name+'. '+review,'command','Write report');
-  return reply((now<720?'Good morning, ':'Good afternoon, ')+name+'. '+(priority?'Your priority is '+priority+'. ':'')+event+'\n\n'+(next?'Suggested quest · ':'')+recommendation+' '+(p.boss.hp?p.boss.name+' has '+p.boss.hp+' HP left.':'This week’s boss is down.'),'command','Open command center');
+  return reply((now<720?'Good morning, ':'Good afternoon, ')+name+'. '+(p.honor?p.honor.line+' ':'')+(priority?'Your priority is '+priority+'. ':'')+event+'\n\n'+(next?'Suggested quest · ':'')+recommendation+' '+(p.boss.hp?p.boss.name+' has '+p.boss.hp+' HP left.':'This week’s boss is down.'),'command','Open command center');
  }
  if(/boss|damage|warden|usurper|tyrant|battle|\bhp\b/.test(text)){
   const boss=p.boss;

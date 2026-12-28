@@ -1,3 +1,4 @@
+import {validBoard} from './pillars.js';
 import {validOverride} from './adapt.js';
 import {validPlan,validList} from './plans.js';
 export function dateKey(d = new Date()) {
@@ -45,6 +46,10 @@ function validCampaigns(rows){
 }
 export function validate(v) {
   if (!map(v) || v.version!==2 ||
+      (v.honor!=null&&(!Number.isInteger(v.honor)||v.honor<0||v.honor>4)) ||
+      (v.boards!==undefined&&!every(v.boards,(row,k)=>date(k)&&validBoard(row,!!v.missions?.[k]))) ||
+      (v.journal!==undefined&&!dates(v.journal,s=>typeof s==="string"&&s.length<=600)) ||
+      (v.receipts!==undefined&&!dates(v.receipts,money)) ||
       (v.overrides!==undefined&&!dates(v.overrides,validOverride)) ||
       (v.reports!==undefined&&!dates(v.reports,r=>map(r)&&['win','lesson','priority'].every(k=>typeof r[k]==='string'&&r[k].length<=160))) ||
       (v.armor!=null&&(!Number.isInteger(v.armor)||v.armor<0||v.armor>5)) ||

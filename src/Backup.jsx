@@ -26,7 +26,7 @@ export default function Backup({data,restore}) {
   }
   return <section className="backup">
     <h2>Backup & restore</h2>
-    <p>Records stay in this browser. Save a private copy before changing devices or clearing browser data. The file includes your weight and activity history.</p>
+    <p>Records stay in this browser. Save a private copy before changing devices or clearing browser data. The file includes your weight, activity history, journal and revenue entries.</p>
     <button onClick={download}>Download backup</button>
     <label>Restore from file<input type="file" accept=".json,application/json" onChange={e=>{
       const file=e.target.files[0];e.target.value='';if(file)load(file);

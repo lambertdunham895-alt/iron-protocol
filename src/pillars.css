@@ -1,0 +1,33 @@
+.pillarLink,.pillarGrid button{display:grid;border:1px solid #363e4d;border-radius:16px;background:linear-gradient(130deg,#232932,#101218);padding:14px;align-items:center;text-align:left}
+.pillarLink{grid-template-columns:1fr auto;gap:10px;color:white}
+.pillarLink span,.pillarGrid span{font-size:12px;color:#ced4df}
+.pillarLink>div{grid-column:1/-1;display:flex;gap:5px}
+.pillarLink>div>div{height:4px;border-radius:4px;flex:1}
+.pillars h1,.pillars h2,.pillars .boardHint{margin:0}
+.pillarGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pillarGrid button{grid-template-columns:1fr auto;gap:4px;padding:12px}
+.pillarGrid button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 28px color-mix(in srgb,var(--accent) 13%,transparent)}
+.pillarGrid strong,.pillarGrid .track,.pillarGrid span{grid-column:1/-1}
+.pillarGrid small{grid-area:1/2}
+.pillarGrid svg,.pillars .skill>small,.pillarGrid small,.trial>small{color:var(--accent)}
+.pillarGrid .track{margin:3px 0}
+.pillarGrid .track div,.branch .lit{background:var(--accent)}
+.pillarGrid span{font-size:clamp(10px,2.8vw,12px)}
+.skill .control,.trial,.branch,.titles>div{margin-top:12px}
+.skill .control{padding:11px;background:#10131a}
+.skill .mission,.pillars .mission{background:none;border-radius:0;padding:12px 0;line-height:1.35}
+.skill .mission small,.pillars .mission small{letter-spacing:.3px;text-transform:none}
+.branch{display:flex;gap:10px;align-items:center;font-size:13px}
+.branch strong{flex:1}
+.branch div{display:flex;gap:4px}
+.branch span{height:8px;width:18px;transform:skew(-20deg);background:#464b53}
+.trial{padding-top:12px;border-top:1px solid var(--line)}
+.trial button:disabled{opacity:.75}
+.pillars progress{width:100%;height:8px;accent-color:var(--accent)}
+.pillars .logbook form{display:grid;grid-template-columns:minmax(0,1fr)}
+.logbook textarea,.logbook input{width:100%;min-width:0;box-sizing:border-box}
+.logbook textarea{min-height:100px;background:#11151c;color:white;border:1px solid var(--line);font:inherit;padding:10px}
+.logbook .logEntry{margin-top:8px;width:100%;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap}
+.titles small,.boardHint{display:block;color:var(--muted);font-size:12px;letter-spacing:0;text-transform:none}
+.honor{display:block;color:var(--honor);font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.app[style*="--honor"] .hero,.app[style*="--honor"] .orb{border-color:var(--honor);box-shadow:0 0 18px color-mix(in srgb,var(--honor) 28%,transparent)}

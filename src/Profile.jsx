@@ -1,6 +1,7 @@
 import {ForgeLink} from './Forge';
 import {useState} from 'react';
-import {traits,ranks,missions} from './progression';
+import {Missions,PillarLink} from './Pillars';
+import {ranks} from './progression';
 import './profile.css';
 
 export function Insignia({index}){
@@ -28,12 +29,6 @@ export function Strip({p,open}){
 export function Profile({p,data,commit,today,Icon,go}){
  const [editing,setEditing]=useState(false);
  const name=data.callsign||'Lambert';
- const checks=data.missions?.[today]||{};
- const tasks=missions(today);
- const count=tasks.filter(t=>checks[t.id]).length;
- function toggle(id){
-  commit({...data,missions:{...data.missions,[today]:{...checks,[id]:!checks[id]}}});
- }
  return <div className="profile">
   <div className="line"><button onClick={()=>go('home')}>‹ Home</button><small>Character profile</small><button onClick={()=>setEditing(!editing)}>{editing?'Cancel':'Edit name'}</button></div>
   {editing&&<form onSubmit={e=>{e.preventDefault();const callsign=new FormData(e.target).get('name').trim();if(callsign&&commit({...data,callsign}))setEditing(false)}}>
@@ -46,15 +41,9 @@ export function Profile({p,data,commit,today,Icon,go}){
     <Meter value={p.xp%200} total={200}/>
     <span>{200-p.xp%200} XP to level {p.level+1}</span>
   </section>
+  <PillarLink p={p} go={go}/>
+  <Missions {...{p,data,today,commit}}/>
   <ForgeLink p={p} go={go}/>
-  <section className="slab">
-   <div className="line"><h2>Daily missions</h2><strong>{count} / 3</strong></div>
-   {tasks.map(t=><button key={t.id} className="mission" aria-pressed={!!checks[t.id]} onClick={()=>toggle(t.id)}>
-    <span>{checks[t.id]&&<Icon name="check" size={16}/>}</span>
-    <div><small>{traits[t.id]}</small>{t.label}</div><b>20 XP</b>
-   </button>)}
-   <p>{p.activity} XP today from habits, sessions and missions.</p>
-  </section>
   <section className="slab">
    <div className="line"><h2>Weekly challenge</h2><b>100 XP</b></div>
    <strong>{p.days>=5?'Challenge complete':'Show up on five days'}</strong>
@@ -62,12 +51,12 @@ export function Profile({p,data,commit,today,Icon,go}){
    <p>Log a habit, finish a workout or check a mission on five different days. A new week starts Sunday.</p>
   </section>
   <section className="slab">
-   <h2>Attributes</h2>
-   {traits.map((t,i)=><div className="attribute" key={t}>
-    <div className="line"><strong>{t}</strong><span>Lv {1+Math.floor(p.totals[i]/100)} · {fmt(p.totals[i])} XP</span></div>
-    <Meter value={p.totals[i]%100} total={100}/>
+   <h2>Six Pillars</h2>
+   {p.six.map(({name:t,xp})=><div className="attribute" key={t}>
+    <div className="line"><strong>{t}</strong><span>Lv {1+Math.floor(xp/100)} · {fmt(xp)} XP</span></div>
+    <Meter value={xp%100} total={100}/>
    </div>)}
-   <p>Each attribute levels up every 100 XP.</p>
+   <p>Each pillar levels up every 100 XP.</p>
   </section>
   <section className="slab"><div className="line"><h2>Achievements</h2><strong>{p.badges.filter(b=>b[2]>=b[3]).length} / {p.badges.length}</strong></div>
    <div className="badges">{p.badges.map(([title,desc,n,goal,icon])=><div className={n>=goal?'earned':''} key={title}>
@@ -78,9 +67,9 @@ export function Profile({p,data,commit,today,Icon,go}){
    {ranks.map(([rank,x],i)=><div className="tier" key={rank}><Insignia index={i}/><strong>{rank}{p.index===i?' •':''}</strong><span>{fmt(x)} XP</span></div>)}
   </details>
   <details className="control"><summary>How XP works</summary>
-   <p>Each habit earns 10 XP. Workout and walk habits build Strength and Endurance. Other habits build Discipline.</p>
-   <p>Finish every scheduled set for 40 more XP in Strength or Endurance. Each weekly reset task earns 10 Leadership XP. A five-day week adds 100 Discipline XP.</p>
-   <p>Each daily mission adds 20 XP to the attribute shown. Every 200 total XP gains a level. Ranks use lifetime XP.</p>
+   <p>Each habit earns 10 XP. Workout and walk habits build Strength, including Endurance. Other habits build Discipline.</p>
+   <p>Finish every scheduled set for 40 more XP in Strength. Each weekly reset task earns 10 Leadership XP. A five-day week adds 100 Discipline XP.</p>
+   <p>Each quest awards the XP shown, split across its listed pillars. Every 200 total XP gains a level. Ranks use lifetime XP.</p>
    <p>Scores and badges reflect saved checks. Undoing a check reverses its rewards. Weight changes and meal choices never affect XP.</p>
   </details>
  </div>

@@ -1,7 +1,9 @@
 import {useState} from 'react';
 import {adapt} from './adapt';
 import {clock,minutes,display,fits} from './plans';
-import {missions,traits,completed} from './progression';
+import {toggleTask} from './pillars';
+import {PillarLink} from './Pillars';
+import {completed} from './progression';
 import {offset} from './records';
 import './command.css';
 
@@ -108,12 +110,12 @@ export function Command(props){
    {active&&<p>{active.name} · {active.count}/{active.target} days · {active.won?'Won':active.days.includes('today')?'Today still open':'Today counted'}</p>}
    <p>{p.boss.hp===0?'Boss defeated this week.':p.boss.hits>=40?'Daily damage cap reached. XP still counts.':p.boss.name+' takes double damage from '+(p.boss.weak==='sessions'?'workouts':p.boss.weak)+'.'}</p>
   </section>
+  <PillarLink p={p} go={go}/>
   <section className="slab">
    <div className="line"><h2>Quest log</h2><small>{quests.filter(q=>q.done).length}/{quests.length}</small></div>
    {quests.map(q=><button key={q.key} className="mission" aria-pressed={q.action?undefined:q.done} onClick={()=>{
     if(q.action)return go(q.action);
-    const group=data[q.group]||{};
-    commit({...data,[q.group]:{...group,[todayKey]:{...group[todayKey],[q.id]:!q.done}}});
+    commit(toggleTask(data,todayKey,p,q.id));
    }}>
     <span>{q.done?'✓':q.action?'›':''}</span><div><small>{q.type}</small>{q.title}</div>
     <b>{q.done?'Done':'+'+q.xp+' XP'}</b>
@@ -126,10 +128,7 @@ export function Command(props){
 }
 
 export function questList(data,today,rows,p,now,plan,workouts){
- const campaign=p.campaigns.find(c=>!c.finished&&!c.won);
- const featured=campaign?.focus===1?'missions':campaign?.focus===2?'sessions':p.boss.hp&&p.boss.hits<40?p.boss.weak:'missions';
- const all=missions(today).map(({id,label})=>({id,title:label,group:'missions',key:'m'+id,
-   type:traits[id],xp:20,done:!!data.missions?.[today]?.[id]}));
+ const all=p.main.map(({id,label,type,xp,done})=>({id,title:label,group:'missions',key:'m'+id,type,xp,done}));
  const session=workouts[[null,'A','walk','B','walk','C',null][new Date(today+'T12:00:00').getDay()]];
  if(session)all.push({group:'sessions',key:'session',title:session.name,type:'Fitness',action:'fitness',xp:40,
    done:completed(today,data.workoutLog[today],workouts)});
@@ -137,5 +136,5 @@ export function questList(data,today,rows,p,now,plan,workouts){
  const habits=[...rows].sort((a,b)=>(favorites.includes(a.id)?favorites.indexOf(a.id):3)-(favorites.includes(b.id)?favorites.indexOf(b.id):3));
  const habit=habits.find(h=>!data.habits[today]?.[h.id]&&!(h.id==='wake'&&now>plan.times[0]+60))||habits.find(h=>!data.habits[today]?.[h.id])||habits[0];
  if(habit)all.push({title:habit.label,id:habit.id,group:'habits',key:'h'+habit.id,type:'Habit · open Habits for all',action:'habits',xp:10,done:!!data.habits[today]?.[habit.id]});
- return all.sort((a,b)=>Number(b.group===featured)-Number(a.group===featured));
+ return all;
 }

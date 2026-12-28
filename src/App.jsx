@@ -1,3 +1,4 @@
+import {Pillars,PillarLink} from './Pillars';
 import {Legion,LegionLink} from './Legion';
 import {Command,Brief,questList} from './Command';
 import {adapt} from './adapt';
@@ -391,6 +392,7 @@ function HomeTab({habits,todayKey,overtime,go,plan,rows:HABITS,p,quests,dayPlan,
         <b>{nextItem?'In '+formatCountdown(countdown):'View →'}</b>
       </button>
       <Strip p={p} open={()=>go('profile')}/>
+      <PillarLink p={p} go={go}/>
       <ForgeLink p={p} go={go}/>
       <div style={styles.card}>
         <div className="line"><h2>Timeline</h2><span>{Math.max(0,dayProgress)}% elapsed</span></div>
@@ -1523,10 +1525,11 @@ export default function IronProtocol() {
     return ()=>clearTimeout(timer);
   },[notice]);
   const skin=equipped(p.level,data.armor);
-  return <div className="app" style={skin?{'--lion':'url("'+pictures[skin]+'")'}:undefined}>
+  const trim=p.honor?{'--honor':p.honor.color}:{};
+  return <div className="app" style={skin?{...trim,'--lion':'url("'+pictures[skin]+'")'}:trim}>
     <header>
       <img src={skin?pictures[skin]:"/lion-bright-192.png"} alt="" width="42" height="42"/>
-      <strong>IRON PROTOCOL</strong>
+      <strong>IRON PROTOCOL{p.honor&&<span className="honor"><Icon name={p.honor.icon} size={13}/> {p.honor.name}</span>}</strong>
       <button className="date" onClick={()=>go('schedule')}>{new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</button>
     </header>
     {warning && <aside role="alert">{warning}</aside>}
@@ -1535,6 +1538,7 @@ export default function IronProtocol() {
       {tab==='legion' && <Legion {...{p,data,dayPlan,plan,rows,todayKey,quests,now,overtime,commit,go}} picture={pictures[skin]} schedule={getSchedule(plan,dayPlan)}/>}
       {tab==='command' && <Command {...{quests,dayPlan,p,now,plan,overtime,todayKey,data,commit,go}}/>}
       {tab==='forge' && <Forge {...{p,data,commit,go}} today={todayKey}/>}
+      {tab==='pillars' && <Pillars {...{p,data,commit,go,Icon}} today={todayKey}/>}
       {tab==='profile' && <Profile {...{p,data,commit,go,Icon}} today={todayKey}/>}
       {tab==='progress' && <Strip p={p} open={()=>go('profile')}/>}
       {title && tab!=='home' && <h1>{title}<i/></h1>}
@@ -1550,7 +1554,7 @@ export default function IronProtocol() {
       </>}
     </main>
     <nav aria-label="Sections">{TABS.map(t=>
-      <button key={t.id} aria-current={(['profile','forge','command','legion'].includes(tab)?'home':tab)===t.id?'page':undefined} onClick={()=>go(t.id)}>
+      <button key={t.id} aria-current={(['profile','forge','command','legion','pillars'].includes(tab)?'home':tab)===t.id?'page':undefined} onClick={()=>go(t.id)}>
         <Icon name={t.icon} size={21}/>{t.label}
       </button>)}</nav>
   </div>
