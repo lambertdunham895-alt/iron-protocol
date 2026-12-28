@@ -51,3 +51,7 @@
 @media(max-width:360px){.lionHint .signal i:nth-child(n+6){display:none}.console{gap:16px}}
 .voicePanel label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin-top:12px;font-weight:700}
 .voicePanel select{width:100%}
+.legion .startTalk,.talkSession button{width:100%;min-height:46px;font-size:15px;border-radius:12px;background:var(--deep-red)}
+.talkSession button{background:#32110e;border:1px solid #a73627;margin-bottom:6px}
+.talkSettings{min-width:0;padding:0;border:none;margin:0}
+.talkSettings details+details{margin-top:9px}

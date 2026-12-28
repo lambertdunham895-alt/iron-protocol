@@ -1,3 +1,4 @@
+import {standDown,followUp} from './conversation';
 import {useState,useRef,useEffect} from 'react';
 import {dispatch} from './legion';
 import workerSource from './coach.worker.js?raw';
@@ -64,7 +65,7 @@ export function Legion(props){
   function fail(){
    if(id!==job.current)return;
    stopVoice();engine.current?.terminate();engine.current=null;
-   status('Ready');tell('Voice unavailable. Retry on Wi-Fi or choose a phone voice in LEGION voice.');
+   endTalk('Voice unavailable. Retry on Wi-Fi or choose a phone voice in LEGION voice.');
   }
   try{
    unlock().catch(fail);
@@ -81,7 +82,7 @@ export function Legion(props){
     if(r.done){
      if(!end)return fail();
      done=true;clearTimeout(watch.current);
-     if(!sources.current.size)status('Ready');
+     if(!sources.current.size)finished();
      return;
     }
     if(ctx.state!=='running')return fail();
@@ -92,7 +93,7 @@ export function Legion(props){
     node.buffer=buffer;node.connect(ctx.destination);sources.current.add(node);
     node.onended=()=>{
      sources.current.delete(node);
-     if(id===job.current&&done&&!sources.current.size)status('Ready');
+     if(id===job.current&&done&&!sources.current.size)finished();
     };
     const start=Math.max(ctx.currentTime,end);
     node.start(start);end=start+buffer.duration+.06;
@@ -119,13 +120,44 @@ export function Legion(props){
  const [busy,wait]=useState(false);
  const reader=useRef(null),mic=useRef(null),worker=useRef(null),log=useRef(null),timer=useRef(null);
  const latest=chat.at(-1);
+ const [talking,setTalking]=useState(false);
+ const session=useRef(false),restart=useRef(null),idle=useRef(null),resume=useRef(null);
+ const awaitingAI=useRef(false);
+ function endTalk(reason='Conversation ended.'){
+  session.current=false;setTalking(false);stopAudio();tell(reason);
+ }
+ function startTalk(){
+  if(neural){try{unlock().catch(()=>{})}catch{}}
+  session.current=true;setTalking(true);listen();
+ }
+ function finished(){
+  status('Ready');
+  if(session.current)restart.current=setTimeout(()=>{
+   if(session.current&&!document.hidden)resume.current();
+  },400);
+ }
+ useEffect(()=>{resume.current=listen});
+ useEffect(()=>{
+  function hide(){if(session.current)endTalk()}
+  function check(){if(document.hidden)hide()}
+  document.addEventListener('visibilitychange',check);
+  window.addEventListener('pagehide',hide);
+  return ()=>{
+   session.current=false;
+   document.removeEventListener('visibilitychange',check);
+   window.removeEventListener('pagehide',hide);
+  };
+ },[]);
  function stopAudio(){
+  clearTimeout(restart.current);clearTimeout(idle.current);
+
   stopVoice();
   if(reader.current){reader.current=null;synth?.cancel()}
   if(mic.current){const r=mic.current;mic.current=null;r.abort()}
   status('Ready');
  }
  function release(){
+  if(awaitingAI.current){awaitingAI.current=false;if(session.current)endTalk()}
   clearTimeout(timer.current);
   const w=worker.current;
   if(w){w.terminate();w.urls.forEach(url=>URL.revokeObjectURL(url))}
@@ -136,29 +168,29 @@ export function Legion(props){
  function read(message){
   stopAudio();tell('');
   if(neural)return narrate(message);
-  if(!chosen){tell("Choose an available LEGION voice.");return}
-  if(!synth||!window.SpeechSynthesisUtterance){tell('Read aloud is unavailable in this browser.');return}
+  if(!chosen){endTalk("Choose an available LEGION voice.");return}
+  if(!synth||!window.SpeechSynthesisUtterance){endTalk('Read aloud is unavailable in this browser.');return}
   const u=new SpeechSynthesisUtterance(message.replaceAll('·',', '));
   reader.current=u;
   u.voice=chosen;u.lang=chosen.lang;
-  const finish=()=>{if(reader.current===u){reader.current=null;status('Ready')}};
+  const finish=()=>{if(reader.current===u){reader.current=null;finished()}};
   u.onend=finish;
-  u.onerror=()=>{if(reader.current===u)tell('Could not play this voice. Check your device’s speech settings.');finish()};
-  status('Speaking');synth.speak(u);
+  u.onerror=()=>{if(reader.current===u)endTalk('Could not play this voice. Check your device’s speech settings.')};
+  status('Speaking');try{synth.speak(u)}catch{endTalk('Speech unavailable. Try another voice.')}
  }
  function reply(item){
   setChat(old=>[...old.slice(-11),item]);
-  if(voice)read(item.message);
+  if(voice||session.current)read(item.message);
  }
- useEffect(()=>{if(latest.ai&&voice)read(latest.message)},[latest]);
+ useEffect(()=>{if(latest.ai&&awaitingAI.current){awaitingAI.current=false;if(session.current||(!latest.conversation&&voice))read(latest.message)}},[latest]);
  function toggleLion(){
   if(!mic.current)return listen();
   // Let recognition return any final words before closing the mic.
-  try{mic.current.stop()}catch{stopAudio()}
+  try{mic.current.stop()}catch{endTalk()}
  }
  function listen(){
   stopAudio();tell('');
-  if(!Recognition){tell('Use the microphone on your keyboard to dictate.');return}
+  if(!Recognition){endTalk('Use the microphone on your keyboard to dictate.');return}
   try{
    const r=new Recognition();mic.current=r;r.lang='en-US';r.continuous=false;
    r.interimResults=false;
@@ -170,17 +202,21 @@ export function Legion(props){
    };
    r.onerror=()=>{
     if(mic.current!==r)return;
-    mic.current=null;status('Ready');tell('No speech captured. Tap the lion to try again.');
+    mic.current=null;endTalk('No speech captured. Tap the lion to try again.');
    };
    r.onend=()=>{
     if(mic.current!==r)return;
-    mic.current=null;status('Ready');
-    if(!spoken)return tell('Nothing heard. Tap the lion to try again.');
-    if(spoken.length>350)return tell('Message too long. Try a shorter question.');
+    mic.current=null;clearTimeout(idle.current);status('Ready');
+    if(!spoken)return endTalk('Nothing heard. Tap the lion to try again.');
+    if(spoken.length>350)return endTalk('Message too long. Try a shorter question.');
     sendVoice.current(spoken);
    };
+   if(session.current){
+    idle.current=setTimeout(()=>{if(mic.current===r)endTalk('Conversation timed out.')},20000);
+    r.onspeechstart=()=>{if(mic.current===r)clearTimeout(idle.current)};
+   }
    status('Listening');r.start();
-  }catch{stopAudio();tell('Microphone unavailable. Use keyboard dictation.')}
+  }catch{endTalk('Microphone unavailable. Use keyboard dictation.')}
  }
  function load(){
   function failed(){release();tell('On-device AI unavailable. Your built-in commands still work.')}
@@ -193,7 +229,7 @@ export function Legion(props){
     if(r.failed)return failed();
     if(r.ready){showModel('Ready');clearTimeout(timer.current)}
     if(r.progress!=null)showModel('Loading '+r.progress+'%');
-    if(r.answer){wait(false);clearTimeout(timer.current);setChat(old=>[...old.slice(-11),{message:r.answer,ai:true}])}
+    if(r.answer){wait(false);clearTimeout(timer.current);setChat(old=>[...old.slice(-11),{message:r.answer,ai:true,conversation:awaitingAI.current==='talk'}])}
    };
    showModel('Loading');tell('');timer.current=setTimeout(failed,600000);w.postMessage({load:true,runtime});
   }catch{failed()}
@@ -203,12 +239,14 @@ export function Legion(props){
  function submit(raw,spoken=false){
   const q=raw.trim();if(!q||busy)return;
   stopAudio();if(!spoken)type('');tell('');
-  const item=dispatch(q,props);
+  if(session.current&&standDown(q))return endTalk('Standing down. Microphone off.');
+  const item=(session.current&&followUp(q,latest,props.quests))||dispatch(q,props);
   if(item)return reply({...item,q});
   if(model!=='Ready')return reply({q,message:'I can brief you, review your day, check quests or plan overtime. For other questions, enable local AI in settings.'});
   const messages=[{role:'system',content:'You are LEGION, a concise, supportive planning assistant. Give a practical next step in two sentences. No medical advice or invented records. You cannot change data. Current status: '+p.rank+', level '+p.level+', '+p.activity+' activity XP today. '+p.boss.hp+' boss HP.'},
    ...chat.slice(-4).filter(m=>m.message).flatMap(m=>[...(m.q?[{role:'user',content:m.q}]:[]),{role:'assistant',content:m.message}]),{role:'user',content:q}];
-  setChat(old=>[...old,{q,message:''}]);wait(true);
+  awaitingAI.current=session.current?'talk':'single';
+  setChat(old=>[...old.slice(-11),{q,message:''}]);wait(true);
   timer.current=setTimeout(()=>{release();tell('The model timed out. Try a built-in command.')},90000);
   worker.current.postMessage({messages});
  }
@@ -230,7 +268,11 @@ export function Legion(props){
     <div className="lionHint"><Signal/>{busy?'Thinking…':mode==='Listening'?'Pause to send':'Tap lion to talk'}</div>
    </div>
   </section>
-  {mode==='Listening'&&<button className="cancelVoice" onClick={stopAudio}>Cancel voice message</button>}
+  {talking?<div className="talkSession">
+   <button onClick={()=>endTalk()}>End conversation</button>
+   <p className="privacy">I’ll listen again after each reply. Say “Stand down, Legion” while I’m listening to finish.</p>
+  </div>:mode==='Ready'&&!busy&&<button className="startTalk" onClick={startTalk}>Start conversation</button>}
+  {!talking&&mode==='Listening'&&<button className="cancelVoice" onClick={stopAudio}>Cancel voice message</button>}
   {hint&&<p role="status">{hint}</p>}
   <div className="transcript"  ref={log} role="log" aria-label="Conversation">
    {chat.map((m,i)=><div key={i}>{m.q&&<p className="ask">{m.q}</p>}
@@ -243,15 +285,15 @@ export function Legion(props){
    {busy&&<p>Thinking on this device…</p>}
   </div>
   {neural&&<p className="privacy">First spoken reply loads about 105 MB. Preview voices below before downloading.</p>}
-  <div className="audio-line"><button onClick={()=>mode==='Ready'?read(latest.message):stopAudio()} disabled={busy||!latest.message}>{mode==='Ready'?'Read aloud':mode==='Listening'?'Cancel':'Stop'}</button>
-   <label><input type="checkbox" checked={voice} onChange={e=>{speakBack(e.target.checked);if(!e.target.checked)stopAudio();else if(neural){try{unlock().catch(()=>{})}catch{}}}}/> Speak replies</label></div>
+  {!talking&&<div className="audio-line"><button onClick={()=>mode==='Ready'?read(latest.message):stopAudio()} disabled={busy||!latest.message}>{mode==='Ready'?'Read aloud':mode==='Listening'?'Cancel':'Stop'}</button>
+   <label><input type="checkbox" checked={voice} onChange={e=>{speakBack(e.target.checked);if(!e.target.checked)stopAudio();else if(neural){try{unlock().catch(()=>{})}catch{}}}}/> Speak replies</label></div>}
   <div className="shortcuts">{shortcuts.map(t=><button key={t} disabled={busy} onClick={()=>submit(t)}>{t}</button>)}</div>
   <form onSubmit={e=>{e.preventDefault();submit(question)}}>
    <input aria-label="Message LEGION" maxLength={350} value={question} onChange={e=>type(e.target.value)} enterKeyHint="send" placeholder={mode==='Listening'?'Listening…':'Ask LEGION…'}/>
    <button disabled={!question.trim()||busy||mode==='Listening'}>Send</button>
   </form>
   <p className="privacy">Try “I worked two hours overtime.” Voice messages send automatically when you finish speaking. Browser speech services may process audio online.</p>
-  <details className="control voicePanel"><summary>LEGION voice · {neural?speakers[sound].split(' ')[0]:'Phone'}</summary>
+  <fieldset className="talkSettings" hidden={talking}><details className="control voicePanel"><summary>LEGION voice · {neural?speakers[sound].split(' ')[0]:'Phone'}</summary>
    <label>Voice
     <select value={sound} onChange={e=>tune(e.target.value)}>
      <optgroup label="Male voices · on device">
@@ -270,6 +312,6 @@ export function Legion(props){
    <p>Built-in commands work without a model. Open chat downloads Qwen2.5 0.5B and supporting files from Hugging Face and jsDelivr. Allow about 600 MB and use Wi-Fi. Older phones may struggle.</p>
    <p>Model replies run on this device and may be inaccurate. Only built-in commands can offer schedule changes. Leaving LEGION clears the conversation and stops the model. Downloaded files may stay cached.</p>
    <button className="primary" onClick={model==='Off'?load:release}>{model==='Off'?'Download & enable local AI':'Turn off local AI'}</button>
-  </details>
+  </details></fieldset>
  </div>
 }
