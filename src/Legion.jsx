@@ -57,6 +57,11 @@ export function Legion(props){
   if(voice)read(item.message);
  }
  useEffect(()=>{if(latest.ai&&voice)read(latest.message)},[latest]);
+ function toggleLion(){
+  if(!mic.current)return listen();
+  // Let recognition return any final words before closing the mic.
+  try{mic.current.stop()}catch{stopAudio()}
+ }
  function listen(){
   stopAudio();tell('');
   if(!Recognition){tell('Use the microphone on your keyboard to dictate.');return}
@@ -65,7 +70,7 @@ export function Legion(props){
    r.onresult=e=>{if(mic.current===r)type(e.results[0][0].transcript.slice(0,350))};
    r.onerror=()=>{if(mic.current===r)tell('No speech captured. Try keyboard dictation or type below.')};
    r.onend=()=>{if(mic.current===r){mic.current=null;status('Ready')}};
-   r.start();status('Listening');
+   status('Listening');r.start();
   }catch{stopAudio();tell('Microphone unavailable. Use keyboard dictation.')}
  }
  function load(){
@@ -106,8 +111,13 @@ export function Legion(props){
  return <div className="legion">
   <div className="line"><button onClick={()=>go('home')}>‹ Home</button><small>{p.rank} · Level {p.level}</small></div>
   <section className={'console '+(mode!=='Ready'||busy?'active':'')}>
-   <div className="orb"><img src={picture} alt="Equipped lion armor"/></div>
-   <div><h1>LEGION</h1><small>{busy?'Thinking':mode} · {model==='Ready'?'Local AI':'Commands'}</small><Signal/></div>
+   <button type="button" className="orb" disabled={busy} onClick={toggleLion}
+    aria-label={mode==='Listening'?'Stop listening':'Talk to LEGION'}>
+    <img src={picture} alt="" draggable="false"/>
+   </button>
+   <div><h1>LEGION</h1><small role="status">{busy?'Thinking':mode} · {model==='Ready'?'Local AI':'Commands'}</small>
+    <div className="lionHint"><Signal/>{busy?'Thinking…':mode==='Listening'?'Tap to stop':'Tap lion to talk'}</div>
+   </div>
   </section>
   <div className="transcript" ref={log} role="log" aria-label="Conversation">
    {chat.map((m,i)=><div key={i}>{m.q&&<p className="ask">{m.q}</p>}
@@ -123,9 +133,6 @@ export function Legion(props){
    <label><input type="checkbox" checked={voice} onChange={e=>{speakBack(e.target.checked);if(!e.target.checked)stopAudio()}}/> Speak replies</label></div>
   <div className="shortcuts">{shortcuts.map(t=><button key={t} disabled={busy} onClick={()=>submit(t)}>{t}</button>)}</div>
   <form onSubmit={e=>{e.preventDefault();submit(question)}}>
-   <button type="button" disabled={busy} aria-label={mode==='Listening'?'Stop listening':'Microphone'} onClick={()=>mode==='Listening'?stopAudio():listen()}>
-    <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" strokeWidth="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/></svg>
-   </button>
    <input aria-label="Message LEGION" maxLength={350} value={question} onChange={e=>type(e.target.value)} placeholder={mode==='Listening'?'Listening…':'Ask LEGION…'}/>
    <button disabled={!question.trim()||busy||mode==='Listening'}>Send</button>
   </form>

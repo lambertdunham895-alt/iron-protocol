@@ -43,3 +43,8 @@
 .legion button:disabled{opacity:.6}
 .legion .privacy{margin:0;font-size:12px;line-height:1.5}
 @media(max-height:780px){.legion{gap:6px}.console{padding:10px 8px}.orb{width:90px}.answer{padding:10px 13px}.answer p{font-size:14px}.transcript{max-height:30dvh}}
+.console .orb{padding:0;flex:none;touch-action:manipulation}
+.console .orb:focus-visible{outline-offset:6px}
+.lionHint{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--silver);margin-top:4px}
+.lionHint .signal{margin:0}
+@media(max-width:360px){.lionHint .signal i:nth-child(n+6){display:none}.console{gap:16px}}
