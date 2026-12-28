@@ -49,8 +49,4 @@
 .lionHint .signal{margin:0}
 @media(max-width:360px){.lionHint .signal i:nth-child(n+6){display:none}.console{gap:16px}}
 .voicePanel label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;margin-top:12px;font-weight:700}
-.voicePanel label span{display:flex;justify-content:space-between}
-.voicePanel label b{color:#d1d8e5;font-variant-numeric:tabular-nums}
-.voicePanel input,.voicePanel select{width:100%;accent-color:var(--red);margin:0}
-.voicePanel .pair button{flex:1;margin:0}
-.voicePanel .pair .primary{flex:1.6}
+.voicePanel select{width:100%}
