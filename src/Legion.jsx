@@ -161,9 +161,24 @@ export function Legion(props){
   if(!Recognition){tell('Use the microphone on your keyboard to dictate.');return}
   try{
    const r=new Recognition();mic.current=r;r.lang='en-US';r.continuous=false;
-   r.onresult=e=>{if(mic.current===r)type(e.results[0][0].transcript.slice(0,350))};
-   r.onerror=()=>{if(mic.current===r)tell('No speech captured. Try keyboard dictation or type below.')};
-   r.onend=()=>{if(mic.current===r){mic.current=null;status('Ready')}};
+   r.interimResults=false;
+   let spoken='';
+   r.onresult=e=>{
+    if(mic.current!==r)return;
+    spoken=Array.from(e.results).filter(result=>result.isFinal)
+     .map(result=>result[0].transcript.trim()).join(' ').trim();
+   };
+   r.onerror=()=>{
+    if(mic.current!==r)return;
+    mic.current=null;status('Ready');tell('No speech captured. Tap the lion to try again.');
+   };
+   r.onend=()=>{
+    if(mic.current!==r)return;
+    mic.current=null;status('Ready');
+    if(!spoken)return tell('Nothing heard. Tap the lion to try again.');
+    if(spoken.length>350)return tell('Message too long. Try a shorter question.');
+    sendVoice.current(spoken);
+   };
    status('Listening');r.start();
   }catch{stopAudio();tell('Microphone unavailable. Use keyboard dictation.')}
  }
@@ -183,9 +198,11 @@ export function Legion(props){
    showModel('Loading');tell('');timer.current=setTimeout(failed,600000);w.postMessage({load:true,runtime});
   }catch{failed()}
  }
- function submit(raw){
+ const sendVoice=useRef(null);
+ useEffect(()=>{sendVoice.current=text=>submit(text,true)});
+ function submit(raw,spoken=false){
   const q=raw.trim();if(!q||busy)return;
-  stopAudio();type('');tell('');
+  stopAudio();if(!spoken)type('');tell('');
   const item=dispatch(q,props);
   if(item)return reply({...item,q});
   if(model!=='Ready')return reply({q,message:'I can brief you, review your day, check quests or plan overtime. For other questions, enable local AI in settings.'});
@@ -206,14 +223,16 @@ export function Legion(props){
   <div className="line"><button onClick={()=>go('home')}>‹ Home</button><small>{p.rank} · Level {p.level}</small></div>
   <section className={'console '+(mode!=='Ready'||busy?'active':'')}>
    <button type="button" className="orb" disabled={busy} onClick={toggleLion}
-    aria-label={mode==='Listening'?'Stop listening':'Talk to LEGION'}>
+    aria-label={mode==='Listening'?'Finish and send':'Talk to LEGION'}>
     <img src={picture} alt="" draggable="false"/>
    </button>
    <div><h1>LEGION</h1><small role="status">{busy?'Thinking':mode} · {model==='Ready'?'Local AI':'Commands'}</small>
-    <div className="lionHint"><Signal/>{busy?'Thinking…':mode==='Listening'?'Tap to stop':'Tap lion to talk'}</div>
+    <div className="lionHint"><Signal/>{busy?'Thinking…':mode==='Listening'?'Pause to send':'Tap lion to talk'}</div>
    </div>
   </section>
-  <div className="transcript" ref={log} role="log" aria-label="Conversation">
+  {mode==='Listening'&&<button className="cancelVoice" onClick={stopAudio}>Cancel voice message</button>}
+  {hint&&<p role="status">{hint}</p>}
+  <div className="transcript"  ref={log} role="log" aria-label="Conversation">
    {chat.map((m,i)=><div key={i}>{m.q&&<p className="ask">{m.q}</p>}
     {m.message&&<div className="answer"><small>LEGION{m.ai?' · Local AI':''}</small><p>{m.message}</p>
      {i===chat.length-1&&m.hours!==undefined&&<div className="approve">
@@ -224,15 +243,14 @@ export function Legion(props){
    {busy&&<p>Thinking on this device…</p>}
   </div>
   {neural&&<p className="privacy">First spoken reply loads about 105 MB. Preview voices below before downloading.</p>}
-  <div className="audio-line"><button onClick={()=>mode==='Ready'?read(latest.message):stopAudio()} disabled={busy||!latest.message}>{mode==='Ready'?'Read aloud':'Stop'}</button>
+  <div className="audio-line"><button onClick={()=>mode==='Ready'?read(latest.message):stopAudio()} disabled={busy||!latest.message}>{mode==='Ready'?'Read aloud':mode==='Listening'?'Cancel':'Stop'}</button>
    <label><input type="checkbox" checked={voice} onChange={e=>{speakBack(e.target.checked);if(!e.target.checked)stopAudio();else if(neural){try{unlock().catch(()=>{})}catch{}}}}/> Speak replies</label></div>
   <div className="shortcuts">{shortcuts.map(t=><button key={t} disabled={busy} onClick={()=>submit(t)}>{t}</button>)}</div>
   <form onSubmit={e=>{e.preventDefault();submit(question)}}>
-   <input aria-label="Message LEGION" maxLength={350} value={question} onChange={e=>type(e.target.value)} placeholder={mode==='Listening'?'Listening…':'Ask LEGION…'}/>
+   <input aria-label="Message LEGION" maxLength={350} value={question} onChange={e=>type(e.target.value)} enterKeyHint="send" placeholder={mode==='Listening'?'Listening…':'Ask LEGION…'}/>
    <button disabled={!question.trim()||busy||mode==='Listening'}>Send</button>
   </form>
-  {hint&&<p role="status">{hint}</p>}
-  <p className="privacy">Try “I worked two hours overtime.” Review dictation before sending. Browser speech services may process audio online.</p>
+  <p className="privacy">Try “I worked two hours overtime.” Voice messages send automatically when you finish speaking. Browser speech services may process audio online.</p>
   <details className="control voicePanel"><summary>LEGION voice · {neural?speakers[sound].split(' ')[0]:'Phone'}</summary>
    <label>Voice
     <select value={sound} onChange={e=>tune(e.target.value)}>

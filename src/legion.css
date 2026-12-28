@@ -38,7 +38,8 @@
 .shortcuts button{padding:4px;font-size:12px}
 .legion form{gap:6px}
 .legion form input{background:#171b23;border:1px solid var(--line);padding:12px 9px;font-size:16px;border-radius:10px;min-width:0;width:100%}
-.legion form button{padding:0 13px}
+.legion form button{padding:0 18px;min-height:48px;font-size:15px}
+.legion .cancelVoice{background:#34201f;border:1px solid #90332b;border-radius:10px;min-height:46px}
 .legion form button:last-child{background:var(--deep-red)}
 .legion button:disabled{opacity:.6}
 .legion .privacy{margin:0;font-size:12px;line-height:1.5}
